@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: explorenext-booking-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: ${SERVER_PORT:8083}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+  booking:
+    lock-ttl-minutes: ${BOOKING_LOCK_TTL_MINUTES:15}
+    lock-key-prefix: "booking:lock:"
+  internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  upload:
+    max-file-size-bytes: ${UPLOAD_MAX_BYTES:10485760}
+    max-media-per-inventory: ${UPLOAD_MAX_MEDIA:20}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

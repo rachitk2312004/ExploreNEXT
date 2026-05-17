@@ -1,0 +1,33 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+  datasource:
+    url: jdbc:h2:mem:triptest;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+  cache:
+    type: none
+
+app:
+  jwt:
+    secret: test-secret-key-minimum-32-characters-long-for-hs256
+  cloudinary:
+    cloud-name: test
+    api-key: test
+    api-secret: test
+  place-service-base-url: http://localhost:8081
+  open-weather-api-key:
+  google-maps-api-key:
+  budget:
+    food-per-person-per-day: 800
+    stay-per-night-low: 1200
+    stay-per-night-medium: 2500
+    stay-per-night-luxury: 6000
+    emergency-buffer-percent: 12

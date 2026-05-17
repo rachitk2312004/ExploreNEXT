@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Explore Next",
+    "slug": "explore-next",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "explorenext",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#F8F6F1"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.explorenext.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F8F6F1"
+      },
+      "package": "com.explorenext.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

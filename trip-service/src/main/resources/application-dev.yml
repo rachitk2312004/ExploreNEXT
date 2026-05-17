@@ -1,0 +1,28 @@
+spring:
+  # Load trip-service/.env automatically (same JWT_SECRET as auth-service/.env)
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:explorenext_trips}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    show-sql: false
+    hibernate:
+      # Dev-only: auto-create any tables that the JPA entities need but are missing.
+      # Use "validate" in production — migrations must be explicit there.
+      ddl-auto: update
+  flyway:
+    # Dev-only: allow migration files to be edited without requiring a DB reset.
+    # Remove this in production and rely on immutable, versioned migrations instead.
+    validate-on-migrate: false
+
+app:
+  jwt:
+    # No dev fallback — must come from .env (imported above) or JWT_SECRET env var
+    secret: ${JWT_SECRET}
+
+logging:
+  level:
+    com.explorenext.trip: DEBUG
+    com.explorenext.trip.security: DEBUG

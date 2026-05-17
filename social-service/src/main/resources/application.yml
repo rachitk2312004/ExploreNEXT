@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: explorenext-social-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/explorenext_social}
+
+server:
+  port: ${SERVER_PORT:8084}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+  booking-service:
+    base-url: ${BOOKING_SERVICE_URL:http://localhost:8083}
+    eligibility-stub: ${BOOKING_ELIGIBILITY_STUB:false}
+    internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  feed:
+    trending-cache-ttl-seconds: ${TRENDING_CACHE_TTL:300}
+    page-size-default: 20
+  upload:
+    max-file-size-bytes: ${UPLOAD_MAX_BYTES:10485760}
+    max-media-per-post: ${UPLOAD_MAX_MEDIA:10}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

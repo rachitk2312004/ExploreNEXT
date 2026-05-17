@@ -1,0 +1,15 @@
+export const NATIONALITIES = [
+  { name: "India", flag: "🇮🇳" },
+  { name: "United States", flag: "🇺🇸" },
+  { name: "United Kingdom", flag: "🇬🇧" },
+  { name: "Canada", flag: "🇨🇦" },
+  { name: "Australia", flag: "🇦🇺" },
+  { name: "Germany", flag: "🇩🇪" },
+  { name: "France", flag: "🇫🇷" },
+  { name: "Japan", flag: "🇯🇵" },
+  { name: "Singapore", flag: "🇸🇬" },
+  { name: "UAE", flag: "🇦🇪" },
+  { name: "Nepal", flag: "🇳🇵" },
+  { name: "Thailand", flag: "🇹🇭" },
+  { name: "Other", flag: "🌍" },
+] as const;

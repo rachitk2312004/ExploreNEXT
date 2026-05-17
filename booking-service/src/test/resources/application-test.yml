@@ -1,0 +1,30 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+  datasource:
+    url: jdbc:h2:mem:bookingtest;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+  cache:
+    type: none
+
+app:
+  jwt:
+    secret: test-secret-key-minimum-32-characters-long-for-hs256
+  cloudinary:
+    cloud-name: test
+    api-key: test
+    api-secret: test
+  booking:
+    lock-ttl-minutes: 15
+    lock-key-prefix: "booking:lock:"
+  upload:
+    max-file-size-bytes: 10485760
+    max-media-per-inventory: 20

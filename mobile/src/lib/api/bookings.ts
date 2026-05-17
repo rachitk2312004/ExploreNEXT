@@ -1,0 +1,280 @@
+import axios from "axios";
+import { getAccessToken } from "../api";
+import { demoPartnerBookings } from "../bookings/demo-partner-bookings";
+
+const BOOKING_API = process.env.EXPO_PUBLIC_BOOKING_API_URL ?? "http://localhost:8083";
+
+export const bookingClient = axios.create({ baseURL: BOOKING_API });
+
+bookingClient.interceptors.request.use(async (config) => {
+  const token = await getAccessToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+export type PartnerType =
+  | "HOTEL_OWNER"
+  | "HOSTEL_OWNER"
+  | "LOCAL_HOUSE_OWNER"
+  | "TAXI_OWNER"
+  | "BUS_OWNER"
+  | "BIKE_RENTAL_OWNER"
+  | "CAR_RENTAL_OWNER";
+
+export type DocumentType =
+  | "BUSINESS_LICENSE"
+  | "ID_PROOF"
+  | "TAX_REGISTRATION"
+  | "BANK_STATEMENT"
+  | "VEHICLE_REGISTRATION"
+  | "INSURANCE"
+  | "OTHER";
+
+export type PartnerStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+
+export interface InventoryCard {
+  id: string;
+  name: string;
+  slug?: string;
+  inventoryType: string;
+  status: string;
+  city: string;
+  state?: string;
+  basePrice: number;
+  currency: string;
+  capacity: number;
+  thumbnailUrl?: string;
+  amenities?: string;
+}
+
+export interface InventoryDetail extends InventoryCard {
+  description?: string;
+  media?: { url: string; type: string }[];
+  availability?: { slotStart: string; slotEnd: string; totalUnits: number; bookedUnits: number }[];
+}
+
+export interface BookingItem {
+  id?: string;
+  inventoryId?: string;
+  inventoryName?: string;
+  quantity?: number;
+  unitPrice?: number;
+  subtotal?: number;
+}
+
+export interface BookingDetail {
+  id: string;
+  status: string;
+  totalAmount: number;
+  currency: string;
+  checkIn: string;
+  checkOut: string;
+  guestCount: number;
+  notes?: string;
+  confirmedAt?: string;
+  items?: BookingItem[];
+}
+
+export interface PageResult<T> {
+  content: T[];
+  totalElements: number;
+}
+
+export interface PartnerProfile {
+  id: string;
+  businessName: string;
+  partnerType: PartnerType | string;
+  status: PartnerStatus | string;
+  city?: string;
+  state?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  createdAt?: string;
+}
+
+export interface PartnerRegisterPayload {
+  businessName: string;
+  partnerType: PartnerType;
+  contactEmail: string;
+  contactPhone?: string;
+  addressLine1?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  taxId?: string;
+}
+
+export interface AnalyticsData {
+  totalRevenue: number;
+  confirmedBookings: number;
+  cancelledBookings: number;
+  occupancyRate: number;
+  trends?: { periodStart: string; bookingCount: number; revenue: number }[];
+}
+
+export interface AvailabilityCheck {
+  inventoryId: string;
+  available: boolean;
+  availableUnits: number;
+  estimatedTotal: number;
+  message?: string;
+}
+
+export interface PartnerBookingRow {
+  id: string;
+  guestName: string;
+  guestInitials: string;
+  checkIn: string;
+  checkOut: string;
+  totalAmount: number;
+  status: string;
+  inventoryName: string;
+  paymentStatus: "PAID" | "PENDING" | "REFUNDED";
+  idVerified: boolean;
+  specialRequests?: string;
+}
+
+export async function searchInventories(params: {
+  city?: string;
+  type?: string;
+  page?: number;
+  minPrice?: number;
+  maxPrice?: number;
+}) {
+  const { data } = await bookingClient.get("/api/v1/inventories/search", { params });
+  return (data.data?.content ?? []) as InventoryCard[];
+}
+
+export async function getInventory(id: string) {
+  const { data } = await bookingClient.get(`/api/v1/inventories/${id}`);
+  return data.data as InventoryDetail;
+}
+
+export async function checkAvailability(payload: {
+  inventoryId: string;
+  checkIn: string;
+  checkOut: string;
+  quantity?: number;
+}) {
+  const { data } = await bookingClient.post("/api/v1/bookings/check-availability", payload);
+  return data.data as AvailabilityCheck;
+}
+
+export async function reserveBooking(payload: {
+  inventoryId: string;
+  checkIn: string;
+  checkOut: string;
+  quantity?: number;
+  guestCount?: number;
+  notes?: string;
+}) {
+  const { data } = await bookingClient.post("/api/v1/bookings/reserve", payload);
+  return data.data as BookingDetail;
+}
+
+export async function confirmBooking(id: string, transactionRef?: string) {
+  const { data } = await bookingClient.post(`/api/v1/bookings/${id}/confirm`, {
+    paymentMethod: "MOCK",
+    transactionRef: transactionRef ?? `PAY-${Date.now()}`,
+  });
+  return data.data as BookingDetail;
+}
+
+export async function cancelBooking(id: string, reason?: string) {
+  const { data } = await bookingClient.post(`/api/v1/bookings/${id}/cancel`, { reason });
+  return data.data as BookingDetail;
+}
+
+export async function getBooking(id: string) {
+  const { data } = await bookingClient.get(`/api/v1/bookings/${id}`);
+  return data.data as BookingDetail;
+}
+
+export async function bookingHistory(page = 0) {
+  const { data } = await bookingClient.get("/api/v1/bookings/history", { params: { page } });
+  return (data.data?.content ?? []) as BookingDetail[];
+}
+
+export async function registerPartner(payload: PartnerRegisterPayload) {
+  const { data } = await bookingClient.post("/api/v1/partners/register", payload);
+  return data.data as PartnerProfile;
+}
+
+export async function getPartnerProfile() {
+  const { data } = await bookingClient.get("/api/v1/partners/me");
+  return data.data as PartnerProfile;
+}
+
+export async function uploadPartnerDocument(
+  partnerId: string,
+  uri: string,
+  name: string,
+  mime: string,
+  type: DocumentType
+) {
+  const form = new FormData();
+  form.append("file", { uri, name, type: mime } as never);
+  form.append("type", type);
+  await bookingClient.post(`/api/v1/partners/${partnerId}/documents`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+}
+
+export async function getAnalytics(period = "30_DAYS") {
+  const { data } = await bookingClient.get("/api/v1/analytics", { params: { period } });
+  return data.data as AnalyticsData;
+}
+
+export async function listPartnerInventories(page = 0) {
+  const { data } = await bookingClient.get("/api/v1/inventories/mine", { params: { page } });
+  return (data.data?.content ?? []) as InventoryCard[];
+}
+
+export async function createInventory(payload: Record<string, unknown>) {
+  const { data } = await bookingClient.post("/api/v1/inventories", payload);
+  return data.data as InventoryDetail;
+}
+
+export async function updateInventory(id: string, payload: Record<string, unknown>) {
+  const { data } = await bookingClient.put(`/api/v1/inventories/${id}`, payload);
+  return data.data as InventoryDetail;
+}
+
+export async function deleteInventory(id: string) {
+  await bookingClient.delete(`/api/v1/inventories/${id}`);
+}
+
+export async function listPartnerBookings(): Promise<PartnerBookingRow[]> {
+  return demoPartnerBookings();
+}
+
+export async function listPendingPartners(page = 0) {
+  const { data } = await bookingClient.get("/api/v1/admin/partners/pending", { params: { page } });
+  return data as { data?: { content: PartnerProfile[] } };
+}
+
+export async function approvePartner(partnerId: string) {
+  const { data } = await bookingClient.post(`/api/v1/admin/partners/${partnerId}/approve`);
+  return data.data as PartnerProfile;
+}
+
+export async function rejectPartner(partnerId: string, reason?: string) {
+  const { data } = await bookingClient.post(`/api/v1/admin/partners/${partnerId}/reject`, { reason });
+  return data.data;
+}
+
+export async function getChatRooms() {
+  const { data } = await bookingClient.get("/api/v1/messages/rooms");
+  return data as { data?: { id: string; title: string; unreadCount: number }[] };
+}
+
+export async function getMessages(roomId: string) {
+  const { data } = await bookingClient.get(`/api/v1/messages/rooms/${roomId}`);
+  return data as { data?: { content: { id: string; content: string; senderId: string; createdAt: string }[] } };
+}
+
+export async function sendMessage(roomId: string, content: string) {
+  const { data } = await bookingClient.post(`/api/v1/messages/rooms/${roomId}`, { content });
+  return data;
+}

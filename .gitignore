@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+target/
+dist/
+build/
+.next/
+out/
+.expo/
+*.jar
+*.jar.original
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+!**/.env.example
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs & caches
+*.log
+.npm
+.eslintcache
+.turbo
+
+# Test / coverage
+coverage/
+.nyc_output/
+
+# Mobile / web
+web/.next/
+mobile/.expo/

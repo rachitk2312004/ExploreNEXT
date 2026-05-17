@@ -1,0 +1,49 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  mail:
+    host: localhost
+    port: 3025
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-google-client-id
+            client-secret: test-secret
+        provider:
+          google:
+            issuer-uri: https://accounts.google.com
+
+app:
+  frontend-url: http://localhost:3000
+  google:
+    client-id: test-google-client-id
+    client-secret: test-secret
+    client-ids:
+      - test-mobile-client-id
+  jwt:
+    secret: test-secret-key-minimum-32-characters-long-for-hs256
+    access-expiration-ms: 900000
+    refresh-expiration-ms: 604800000
+    remember-me-refresh-expiration-ms: 2592000000
+  cloudinary:
+    cloud-name: test
+    api-key: test
+    api-secret: test
