@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentType } from "react";
 import { TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,16 +28,21 @@ export function KpiCard({
   trend,
   trendUp,
   spark,
+  icon: Icon,
 }: {
   label: string;
   value: string;
   trend?: string;
   trendUp?: boolean;
   spark?: number[];
+  icon?: ComponentType<{ className?: string }>;
 }) {
   return (
     <article className="card-tactile p-5">
-      <p className="text-sm text-text-secondary">{label}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm text-text-secondary">{label}</p>
+        {Icon && <Icon className="h-4 w-4 shrink-0 text-text-secondary" />}
+      </div>
       <p className="mt-1 font-display text-2xl font-semibold text-primary">{value}</p>
       {trend && (
         <p

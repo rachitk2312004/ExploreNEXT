@@ -1,6 +1,5 @@
 import axios from "axios";
 import { getAccessToken } from "../api";
-import { demoPartnerBookings } from "../bookings/demo-partner-bookings";
 
 const BOOKING_API = process.env.EXPO_PUBLIC_BOOKING_API_URL ?? "http://localhost:8083";
 
@@ -246,7 +245,33 @@ export async function deleteInventory(id: string) {
 }
 
 export async function listPartnerBookings(): Promise<PartnerBookingRow[]> {
-  return demoPartnerBookings();
+  const { data } = await bookingClient.get("/api/v1/partner/bookings", { params: { limit: 100 } });
+  const content = (data.data?.content ?? []) as {
+    id: string;
+    status: string;
+    totalAmount: number;
+    checkIn: string;
+    checkOut: string;
+    guestName?: string;
+    notes?: string;
+    items?: { inventoryName?: string }[];
+  }[];
+  return content.map((b) => {
+    const name = b.guestName ?? "Guest";
+    return {
+      id: b.id,
+      guestName: name,
+      guestInitials: name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+      checkIn: b.checkIn?.slice(0, 10) ?? "",
+      checkOut: b.checkOut?.slice(0, 10) ?? "",
+      totalAmount: Number(b.totalAmount),
+      status: b.status,
+      inventoryName: b.items?.[0]?.inventoryName ?? "Listing",
+      paymentStatus: b.status === "CANCELLED" ? "REFUNDED" : b.status === "PENDING" ? "PENDING" : "PAID",
+      idVerified: true,
+      specialRequests: b.notes,
+    };
+  });
 }
 
 export async function listPendingPartners(page = 0) {

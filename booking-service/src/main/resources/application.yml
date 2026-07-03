@@ -31,6 +31,7 @@ app:
     lock-ttl-minutes: ${BOOKING_LOCK_TTL_MINUTES:15}
     lock-key-prefix: "booking:lock:"
   internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  auth-service-base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:8080}
   upload:
     max-file-size-bytes: ${UPLOAD_MAX_BYTES:10485760}
     max-media-per-inventory: ${UPLOAD_MAX_MEDIA:20}

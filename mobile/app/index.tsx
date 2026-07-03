@@ -13,6 +13,7 @@ import { AnimatedPressable } from "../src/components/ui/AnimatedPressable";
 import { SPLASH_BG } from "../src/constants/images";
 import { useAuth } from "../src/store/auth";
 import { getMe } from "../src/lib/api";
+import { isPartnerRole } from "../src/constants/partner";
 import { colors, spacing, typography } from "../src/theme";
 
 export default function SplashScreen() {
@@ -29,6 +30,10 @@ export default function SplashScreen() {
           setUser(res.data);
           if (!res.data.profileCompleted) {
             router.replace("/profile/onboarding" as never);
+            return;
+          }
+          if (isPartnerRole(res.data.roles)) {
+            router.replace("/partner" as never);
             return;
           }
           router.replace("/(app)/explore");

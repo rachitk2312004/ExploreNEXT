@@ -18,6 +18,8 @@ import {
   uploadPartnerDocument,
   type PartnerType,
 } from "@/lib/api/bookings";
+import { getCurrentUser } from "@/lib/api/users";
+import { useAuthStore } from "@/store/auth-store";
 import { partnerTypeLabel } from "@/lib/constants/partner";
 
 const slide = {
@@ -41,6 +43,7 @@ function simulateUpload(file: File, onProgress: (p: number) => void): Promise<vo
 }
 
 export default function PartnerOnboardPage() {
+  const setUser = useAuthStore((s) => s.setUser);
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -93,6 +96,7 @@ export default function PartnerOnboardPage() {
         state: form.state,
         country: "India",
         taxId: form.taxId || undefined,
+        termsAccepted: declared,
       });
       const partnerId = res.data?.id;
       if (partnerId) {
@@ -107,6 +111,10 @@ export default function PartnerOnboardPage() {
           }
         }
       }
+      // Refresh the session so bookingPartnerId is populated and the Hub nav unlocks.
+      await getCurrentUser()
+        .then((me) => setUser(me.data))
+        .catch(() => undefined);
       setSubmitted(true);
     } catch {
       setError("Registration failed. You may already have a partner profile.");

@@ -23,6 +23,8 @@ public class AppProperties {
     private GoogleProperties google = new GoogleProperties();
     private OAuthProperties oauth = new OAuthProperties();
     private DevProperties dev = new DevProperties();
+    /** Shared secret used by peer services for internal API calls. */
+    private String internalServiceKey = "explorenext-internal-dev";
 
     @Getter
     @Setter

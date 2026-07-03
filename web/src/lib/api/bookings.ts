@@ -1,8 +1,8 @@
 import axios from "axios";
 import type { ApiResponse } from "@/lib/types";
-import { demoPartnerBookings } from "@/lib/bookings/demo-partner-bookings";
 import { attachForbiddenHandler } from "@/lib/api/axios-auth";
 import { attachAuthInterceptors } from "@/lib/api/attach-auth";
+import { listPartnerBookingsApi, type PartnerBookingApi } from "@/lib/api/partner";
 
 const BOOKING_API = process.env.NEXT_PUBLIC_BOOKING_API_URL ?? "http://localhost:8083";
 
@@ -81,6 +81,15 @@ export interface PageResult<T> {
   totalElements: number;
 }
 
+export interface PartnerStatusHistoryEntry {
+  id: string;
+  fromStatus?: string;
+  toStatus: string;
+  note?: string;
+  actorRole?: string;
+  createdAt?: string;
+}
+
 export interface PartnerProfile {
   id: string;
   businessName: string;
@@ -90,7 +99,18 @@ export interface PartnerProfile {
   state?: string;
   contactEmail?: string;
   contactPhone?: string;
+  description?: string;
+  website?: string;
+  panNumber?: string;
+  taxId?: string;
+  mapsLink?: string;
+  rejectionReason?: string;
+  latestNote?: string;
+  canPublish?: boolean;
+  submittedAt?: string;
+  approvedAt?: string;
   createdAt?: string;
+  statusHistory?: PartnerStatusHistoryEntry[];
 }
 
 export interface PartnerRegisterPayload {
@@ -104,6 +124,13 @@ export interface PartnerRegisterPayload {
   country?: string;
   postalCode?: string;
   taxId?: string;
+  panNumber?: string;
+  description?: string;
+  website?: string;
+  latitude?: number;
+  longitude?: number;
+  mapsLink?: string;
+  termsAccepted: boolean;
 }
 
 export interface AnalyticsData {
@@ -216,6 +243,11 @@ export async function getPartnerProfile() {
   return data;
 }
 
+export async function resubmitPartner() {
+  const { data } = await bookingApi.post<ApiResponse<PartnerProfile>>("/api/v1/partners/resubmit");
+  return data;
+}
+
 export async function uploadPartnerDocument(partnerId: string, file: File, type: DocumentType) {
   const form = new FormData();
   form.append("file", file);
@@ -297,9 +329,39 @@ export async function uploadInventoryMedia(id: string, file: File, order = 0) {
   return data;
 }
 
-/** Partner-facing bookings — demo until dedicated API exists */
-export async function listPartnerBookings(): Promise<ApiResponse<PartnerBookingRow[]>> {
-  return { success: true, message: "Demo bookings", data: demoPartnerBookings(), timestamp: new Date().toISOString() };
+/** Map API booking to UI row */
+function toPartnerBookingRow(b: PartnerBookingApi): PartnerBookingRow {
+  const name = b.guestName ?? "Guest";
+  const initials = name
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return {
+    id: b.id,
+    guestName: name,
+    guestInitials: initials,
+    checkIn: b.checkIn?.slice(0, 10) ?? "",
+    checkOut: b.checkOut?.slice(0, 10) ?? "",
+    totalAmount: Number(b.totalAmount),
+    status: b.status,
+    inventoryName: b.items?.[0]?.inventoryName ?? "Listing",
+    paymentStatus: b.status === "CANCELLED" ? "REFUNDED" : b.status === "PENDING" ? "PENDING" : "PAID",
+    idVerified: true,
+    specialRequests: b.notes,
+  };
+}
+
+export async function listPartnerBookings(status?: string): Promise<ApiResponse<PartnerBookingRow[]>> {
+  const res = await listPartnerBookingsApi({ limit: 100, status: status && status !== "All" ? status : undefined });
+  const rows = (res.data?.content ?? []).map(toPartnerBookingRow);
+  return {
+    success: res.success,
+    message: res.message,
+    data: rows,
+    timestamp: res.timestamp ?? new Date().toISOString(),
+  };
 }
 
 export async function getChatRooms() {
@@ -341,7 +403,7 @@ export async function sendMessage(roomId: string, content: string) {
   return data;
 }
 
-export type AdminPartnerTabStatus = "PENDING" | "APPROVED" | "SUSPENDED";
+export type AdminPartnerTabStatus = "PENDING" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
 export async function listAdminPartners(status: AdminPartnerTabStatus, page = 0, size = 50) {
   const { data } = await bookingApi.get<ApiResponse<PageResult<PartnerProfile>>>(
@@ -373,6 +435,28 @@ export async function rejectPartner(partnerId: string, rejectionReason: string) 
 export async function suspendPartner(partnerId: string) {
   const { data } = await bookingApi.post<ApiResponse<PartnerProfile>>(
     `/api/v1/admin/partners/${partnerId}/suspend`
+  );
+  return data;
+}
+
+export async function markPartnerUnderReview(partnerId: string) {
+  const { data } = await bookingApi.post<ApiResponse<PartnerProfile>>(
+    `/api/v1/admin/partners/${partnerId}/review`
+  );
+  return data;
+}
+
+export async function requestPartnerDocuments(partnerId: string, note: string) {
+  const { data } = await bookingApi.post<ApiResponse<PartnerProfile>>(
+    `/api/v1/admin/partners/${partnerId}/request-documents`,
+    { note }
+  );
+  return data;
+}
+
+export async function getPartnerStatusHistory(partnerId: string) {
+  const { data } = await bookingApi.get<ApiResponse<PartnerStatusHistoryEntry[]>>(
+    `/api/v1/admin/partners/${partnerId}/history`
   );
   return data;
 }

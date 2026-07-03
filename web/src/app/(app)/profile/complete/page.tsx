@@ -27,6 +27,7 @@ import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/auth/field-error";
 import { cn } from "@/lib/utils";
 import { aadhaarDigits, formatAadhaarDisplay, isValidAadhaar } from "@/lib/validation/aadhaar";
+import { isPartnerUser } from "@/lib/auth-routing";
 
 type Step = 0 | 1 | 2 | 3;
 

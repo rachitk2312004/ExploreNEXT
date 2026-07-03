@@ -3,8 +3,8 @@ import { cookies } from "next/headers";
 import { getDefaultHomePathFromToken, getRolesFromAccessToken } from "@/lib/auth-routing";
 
 /** Profile overview merged into Home — keep route for bookmarks / old links */
-export default function ProfilePage() {
-  const token = cookies().get("accessToken")?.value;
+export default async function ProfilePage() {
+  const token = (await cookies()).get("accessToken")?.value;
   if (token && getRolesFromAccessToken(token).includes("PARTNER")) {
     redirect("/partner/dashboard");
   }

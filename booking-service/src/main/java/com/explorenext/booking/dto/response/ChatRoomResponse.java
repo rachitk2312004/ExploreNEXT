@@ -15,5 +15,6 @@ public class ChatRoomResponse {
     private UUID partnerId;
     private String title;
     private Instant lastMessageAt;
+    private String lastMessage;
     private long unreadCount;
 }

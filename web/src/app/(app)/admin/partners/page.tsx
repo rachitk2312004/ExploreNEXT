@@ -8,6 +8,7 @@ import {
   approvePartner,
   rejectPartner,
   suspendPartner,
+  requestPartnerDocuments,
   type AdminPartnerTabStatus,
   type PartnerProfile,
 } from "@/lib/api/bookings";
@@ -16,21 +17,30 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { partnerTypeLabel } from "@/lib/constants/partner";
 import { cn } from "@/lib/utils";
 
-type Tab = "PENDING" | "ACTIVE" | "SUSPENDED";
+type Tab = "PENDING" | "UNDER_REVIEW" | "ACTIVE" | "SUSPENDED";
 
 const TAB_STATUS: Record<Tab, AdminPartnerTabStatus> = {
   PENDING: "PENDING",
+  UNDER_REVIEW: "UNDER_REVIEW",
   ACTIVE: "APPROVED",
   SUSPENDED: "SUSPENDED",
+};
+
+const TAB_LABEL: Record<Tab, string> = {
+  PENDING: "Applications",
+  UNDER_REVIEW: "Under review",
+  ACTIVE: "Active",
+  SUSPENDED: "Suspended",
 };
 
 export default function AdminPartnersPage() {
   const isAdmin = useAuthStore((s) => s.hasRole("ADMIN"));
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("PENDING");
-  const [confirm, setConfirm] = useState<{ id: string; action: "approve" | "reject" | "suspend" } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: "approve" | "reject" | "suspend" | "request-docs" } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [suspendReason, setSuspendReason] = useState("");
+  const [docsNote, setDocsNote] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const status = TAB_STATUS[tab];
@@ -76,6 +86,15 @@ export default function AdminPartnersPage() {
     onError: () => setActionError("Could not suspend partner."),
   });
 
+  const requestDocs = useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => requestPartnerDocuments(id, note),
+    onSuccess: () => {
+      invalidatePartners();
+      setActionError(null);
+    },
+    onError: () => setActionError("Could not send the document request."),
+  });
+
   if (!isAdmin) return <p className="text-danger">Admin access required</p>;
 
   return (
@@ -91,22 +110,22 @@ export default function AdminPartnersPage() {
           {(error as Error)?.message ?? "Could not load partners. Start booking-service on port 8083."}
         </p>
       )}
-      <div className="mt-6 flex gap-2">
-        {(["PENDING", "ACTIVE", "SUSPENDED"] as Tab[]).map((t) => (
+      <div className="mt-6 flex flex-wrap gap-2">
+        {(["PENDING", "UNDER_REVIEW", "ACTIVE", "SUSPENDED"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
             className={cn(
-              "rounded-full px-4 py-2 text-sm font-medium capitalize",
+              "rounded-full px-4 py-2 text-sm font-medium",
               tab === t ? "bg-primary text-white" : "bg-surface text-text-secondary"
             )}
           >
-            {t === "PENDING" ? "Applications" : t.toLowerCase()}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
-      {tab === "PENDING" && (
+      {(tab === "PENDING" || tab === "UNDER_REVIEW") && (
         <ul className="mt-8 space-y-4">
           {partners.map((p) => (
             <li key={p.id} className="card-tactile p-5">
@@ -116,7 +135,12 @@ export default function AdminPartnersPage() {
                 {p.state ? `, ${p.state}` : ""}
               </p>
               <p className="mt-1 text-xs text-text-secondary">{p.contactEmail}</p>
-              <div className="mt-4 flex gap-2">
+              {p.latestNote && (
+                <p className="mt-2 text-xs text-text-secondary">
+                  <span className="font-medium text-primary">Last note:</span> {p.latestNote}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   disabled={approve.isPending}
@@ -127,12 +151,19 @@ export default function AdminPartnersPage() {
                 <Button size="sm" variant="outline" onClick={() => setConfirm({ id: p.id, action: "reject" })}>
                   Reject
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfirm({ id: p.id, action: "request-docs" })}
+                >
+                  Request documents
+                </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {tab !== "PENDING" && (
+      {tab !== "PENDING" && tab !== "UNDER_REVIEW" && (
         <div className="mt-8 overflow-x-auto rounded-[14px] border border-border">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-text-secondary">
@@ -247,6 +278,40 @@ export default function AdminPartnersPage() {
                 }}
               >
                 Suspend
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirm?.action === "request-docs" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-primary-dark/50 p-4">
+          <div className="card-tactile max-w-md p-6">
+            <h3 className="font-semibold text-primary">Request additional documents</h3>
+            <p className="mt-1 text-sm text-text-secondary">
+              The partner is notified and asked to update their application.
+            </p>
+            <textarea
+              className="mt-4 w-full rounded-[12px] border border-border bg-surface p-3 text-sm"
+              placeholder="What's needed? (e.g. Upload a valid GST certificate)"
+              value={docsNote}
+              onChange={(e) => setDocsNote(e.target.value)}
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => { setConfirm(null); setDocsNote(""); }}>
+                Cancel
+              </Button>
+              <Button
+                disabled={requestDocs.isPending || !docsNote.trim()}
+                onClick={() => {
+                  if (confirm && docsNote.trim()) {
+                    requestDocs.mutate({ id: confirm.id, note: docsNote.trim() });
+                  }
+                  setConfirm(null);
+                  setDocsNote("");
+                }}
+              >
+                Send request
               </Button>
             </div>
           </div>

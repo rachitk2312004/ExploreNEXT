@@ -16,6 +16,10 @@ export interface User {
     nationality?: string;
     profilePictureUrl?: string;
   };
+  /** Booking-service Partner UUID. Populated after partner onboarding is approved. */
+  bookingPartnerId?: string;
+  /** Denormalised booking partner status. APPROVED | SUSPENDED | REJECTED | PENDING. */
+  bookingPartnerStatus?: "APPROVED" | "SUSPENDED" | "REJECTED" | "PENDING";
 }
 
 interface AuthState {

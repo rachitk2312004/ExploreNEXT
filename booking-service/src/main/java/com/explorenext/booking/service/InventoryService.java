@@ -71,6 +71,7 @@ public class InventoryService {
                 .currency(req.getCurrency() != null ? req.getCurrency() : "INR")
                 .capacity(req.getCapacity() != null ? req.getCapacity() : 1)
                 .amenities(req.getAmenities())
+                .rules(req.getRules())
                 .build();
         return mapper.toDetail(inventoryRepository.save(inventory));
     }
@@ -90,6 +91,7 @@ public class InventoryService {
         if (req.getBasePrice() != null) inventory.setBasePrice(req.getBasePrice());
         if (req.getCapacity() != null) inventory.setCapacity(req.getCapacity());
         if (req.getAmenities() != null) inventory.setAmenities(req.getAmenities());
+        if (req.getRules() != null) inventory.setRules(req.getRules());
         return mapper.toDetail(inventoryRepository.save(inventory));
     }
 

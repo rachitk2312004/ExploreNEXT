@@ -30,7 +30,7 @@ function decodeJwtPayload(token: string): { exp?: number } | null {
 /** Refresh access token if missing or expiring within `skewSeconds`. */
 export async function ensureAccessToken(skewSeconds = 120): Promise<string | null> {
   loadTokensFromStorage();
-  let token = getAccessTokenFresh();
+  const token = getAccessTokenFresh();
   if (token) {
     const payload = decodeJwtPayload(token);
     if (payload?.exp && payload.exp * 1000 > Date.now() + skewSeconds * 1000) {

@@ -34,7 +34,8 @@ public class MessagingService {
 
     @Transactional
     public ChatRoomResponse getOrCreatePartnerAdminRoom(UUID userId) {
-        Partner partner = partnerService.requireApprovedPartner(userId);
+        // Pending partners may use support chat (helps them resolve onboarding questions)
+        Partner partner = partnerService.requirePartnerForInventory(userId);
         ChatRoom room = chatRoomRepository.findByPartnerIdAndRoomTypeAndDeletedFalse(partner.getId(), ChatRoomType.PARTNER_ADMIN)
                 .orElseGet(() -> {
                     ChatRoom r = ChatRoom.builder()
@@ -48,7 +49,8 @@ public class MessagingService {
     }
 
     public List<ChatRoomResponse> listRooms(UUID userId) {
-        Partner partner = partnerService.requireApprovedPartner(userId);
+        // Pending partners may list rooms (so they can track their support thread)
+        Partner partner = partnerService.requirePartnerForInventory(userId);
         return chatRoomRepository.findByPartnerIdAndDeletedFalseOrderByLastMessageAtDesc(partner.getId())
                 .stream()
                 .map(r -> toRoomResponse(r, userId))
@@ -98,7 +100,7 @@ public class MessagingService {
         if (com.explorenext.booking.security.SecurityUtils.hasRole("ADMIN")) {
             return room;
         }
-        Partner partner = partnerService.requireApprovedPartner(userId);
+        Partner partner = partnerService.requirePartnerForInventory(userId);
         if (room.getPartner() == null || !room.getPartner().getId().equals(partner.getId())) {
             throw new BookingException("Not authorized for this chat room", HttpStatus.FORBIDDEN);
         }
@@ -107,12 +109,16 @@ public class MessagingService {
 
     private ChatRoomResponse toRoomResponse(ChatRoom room, UUID userId) {
         long unread = messageRepository.countByChatRoomIdAndReadAtIsNullAndDeletedFalseAndSenderIdNot(room.getId(), userId);
+        String lastMessage = messageRepository.findFirstByChatRoomIdAndDeletedFalseOrderByCreatedAtDesc(room.getId())
+                .map(Message::getContent)
+                .orElse(null);
         return ChatRoomResponse.builder()
                 .id(room.getId())
                 .roomType(room.getRoomType())
                 .partnerId(room.getPartner() != null ? room.getPartner().getId() : null)
                 .title(room.getTitle())
                 .lastMessageAt(room.getLastMessageAt())
+                .lastMessage(lastMessage)
                 .unreadCount(unread)
                 .build();
     }

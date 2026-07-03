@@ -39,7 +39,7 @@ export function resolvePostLoginRedirect(
 export function getDefaultHomePath(user: Pick<User, "roles" | "profileCompleted"> | null | undefined): string {
   if (!user) return "/login";
   if (isAdminUser(user)) return "/admin/analytics";
-  if (isPartnerUser(user)) return "/partner/dashboard";
+  if (isPartnerUser(user)) return "/partner";
   if (!user.profileCompleted) return "/profile/complete";
   return "/dashboard";
 }
@@ -62,7 +62,7 @@ export function getPartnerTravelerRedirect(
   if (!isPartner) return null;
   if (isPathAllowedForPartner(pathname)) return null;
   if (PARTNER_BLOCKED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-    return "/partner/dashboard";
+    return "/partner";
   }
   return null;
 }
@@ -80,9 +80,30 @@ export function getRolesFromAccessToken(token: string): string[] {
   }
 }
 
+/**
+ * Decode partner claims from JWT access token (middleware / client-side only — not verified).
+ * Returns null for non-partner tokens.
+ */
+export function getPartnerClaimsFromToken(token: string): {
+  bookingPartnerId: string | null;
+  partnerStatus: string | null;
+} {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return { bookingPartnerId: null, partnerStatus: null };
+    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return {
+      bookingPartnerId: json.bookingPartnerId ?? null,
+      partnerStatus: json.partnerStatus ?? null,
+    };
+  } catch {
+    return { bookingPartnerId: null, partnerStatus: null };
+  }
+}
+
 export function getDefaultHomePathFromToken(token: string): string {
   const roles = getRolesFromAccessToken(token);
   if (roles.includes("ADMIN")) return "/admin/analytics";
-  if (roles.includes("PARTNER")) return "/partner/dashboard";
+  if (roles.includes("PARTNER")) return "/partner";
   return "/dashboard";
 }

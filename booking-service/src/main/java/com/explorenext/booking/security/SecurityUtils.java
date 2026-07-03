@@ -26,5 +26,13 @@ public final class SecurityUtils {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
+    public static void requireRole(String role) {
+        if (!hasRole(role)) {
+            throw new com.explorenext.booking.exception.BookingException(
+                    "Access denied: " + role + " role required",
+                    org.springframework.http.HttpStatus.FORBIDDEN);
+        }
+    }
+
     public record AuthUser(UUID id, List<String> roles) {}
 }

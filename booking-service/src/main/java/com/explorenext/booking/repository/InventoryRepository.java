@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +25,35 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
             """)
     Page<Inventory> findByPartnerUserIdAndDeletedFalse(@Param("userId") UUID userId, Pageable pageable);
     boolean existsBySlugAndDeletedFalse(String slug);
+
+    @Query("SELECT COUNT(i) FROM Inventory i WHERE i.deleted = false AND i.partner.id = :partnerId")
+    long countByPartner(@Param("partnerId") UUID partnerId);
+
+    @Query("SELECT COUNT(i) FROM Inventory i WHERE i.deleted = false AND i.partner.id = :partnerId AND i.status = :status")
+    long countByPartnerAndStatus(@Param("partnerId") UUID partnerId, @Param("status") InventoryStatus status);
+
+    @Query("""
+            SELECT i FROM Inventory i
+            WHERE i.deleted = false AND i.partner.id = :partnerId
+            AND (:status IS NULL OR i.status = :status)
+            AND (:search IS NULL OR LOWER(i.name) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(i.city) LIKE LOWER(CONCAT('%', :search, '%')))
+            AND (:city IS NULL OR LOWER(i.city) = LOWER(:city))
+            AND (:type IS NULL OR i.inventoryType = :type)
+            """)
+    Page<Inventory> findByPartnerFiltered(@Param("partnerId") UUID partnerId,
+                                          @Param("status") InventoryStatus status,
+                                          @Param("search") String search,
+                                          @Param("city") String city,
+                                          @Param("type") InventoryType type,
+                                          Pageable pageable);
+
+    @Query("""
+            SELECT i.inventoryType, COUNT(i) FROM Inventory i
+            WHERE i.deleted = false AND i.partner.id = :partnerId
+            GROUP BY i.inventoryType
+            """)
+    List<Object[]> countByTypeForPartner(@Param("partnerId") UUID partnerId);
 
     @Query("""
             SELECT i FROM Inventory i WHERE i.deleted = false AND i.status = :status

@@ -67,3 +67,4 @@ app:
   oauth:
     success-redirect-path: /oauth/callback
     failure-redirect-path: /oauth/error
+  internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}

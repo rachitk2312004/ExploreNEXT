@@ -3,6 +3,7 @@ package com.explorenext.booking.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -25,4 +26,9 @@ public class Review extends BaseEntity {
     private String title;
     @Column(columnDefinition = "TEXT")
     private String comment;
+    private String guestName;
+    private String guestEmail;
+    @Column(columnDefinition = "TEXT")
+    private String partnerReply;
+    private Instant partnerRepliedAt;
 }

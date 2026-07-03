@@ -20,4 +20,5 @@ public class UpdateInventoryRequest {
     private BigDecimal basePrice;
     private Integer capacity;
     private String amenities;
+    private String rules;
 }

@@ -30,5 +30,6 @@ public class CreateInventoryRequest {
     @Positive
     private Integer capacity;
     private String amenities;
+    private String rules;
     private InventoryStatus status;
 }

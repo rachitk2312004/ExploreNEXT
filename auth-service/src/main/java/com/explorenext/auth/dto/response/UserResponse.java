@@ -36,6 +36,10 @@ public class UserResponse {
     private boolean subscriptionActive;
     private ProfileResponse profile;
     private PartnerSummaryResponse partner;
+    /** Booking-service Partner UUID. Null until the partner onboarding is approved. */
+    private UUID bookingPartnerId;
+    /** Denormalised partner status from booking-service (PENDING / APPROVED / REJECTED / SUSPENDED). */
+    private PartnerStatus bookingPartnerStatus;
     private Instant createdAt;
 
     @Data

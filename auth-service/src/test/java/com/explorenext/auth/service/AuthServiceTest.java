@@ -72,13 +72,14 @@ class AuthServiceTest {
         when(passwordEncoder.encode(anyString())).thenReturn("hashed");
         when(roleRepository.findByNameAndDeletedFalse(RoleName.USER))
                 .thenReturn(Optional.of(Role.builder().name(RoleName.USER).build()));
-        when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toResponse(any())).thenReturn(UserResponse.builder().email("test@example.com").build());
         when(appProperties.getEmailVerificationOtpExpirationMinutes()).thenReturn(10);
+        when(appProperties.getDev()).thenReturn(new AppProperties.DevProperties());
 
         UserResponse response = authService.register(registerRequest);
         assertEquals("test@example.com", response.getEmail());
-        verify(userRepository).save(any());
+        verify(userRepository).saveAndFlush(any());
         verify(emailService).sendVerificationOtp(anyString(), anyString());
     }
 

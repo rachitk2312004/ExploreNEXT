@@ -37,10 +37,22 @@ public class Partner extends BaseEntity {
     @Column(nullable = false)
     private String country = "India";
     private String postalCode;
+    /** GST / tax identifier. */
     private String taxId;
+    private String panNumber;
+    @Column(columnDefinition = "text")
+    private String description;
+    private String website;
+    private Double latitude;
+    private Double longitude;
+    private String mapsLink;
     private String rejectionReason;
     private Instant approvedAt;
     private UUID approvedBy;
+    /** When the partner accepted the platform terms during submission. */
+    private Instant termsAcceptedAt;
+    /** Most recent submission/resubmission for review. */
+    private Instant submittedAt;
 
     @OneToMany(mappedBy = "partner", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

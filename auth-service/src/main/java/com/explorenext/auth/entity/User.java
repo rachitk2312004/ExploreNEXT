@@ -1,6 +1,7 @@
 package com.explorenext.auth.entity;
 
 import com.explorenext.auth.enums.AuthProvider;
+import com.explorenext.auth.enums.PartnerStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +20,7 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "users")
@@ -68,6 +70,15 @@ public class User extends BaseEntity {
     private int failedLoginAttempts = 0;
 
     private Instant lockedUntil;
+
+    /** Set by booking-service after partner onboarding approval (Phase 1+). Null until onboarding is approved. */
+    @Column
+    private UUID bookingPartnerId;
+
+    /** Denormalised partner status kept in sync by the internal service API. Null until booking partner exists. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private PartnerStatus bookingPartnerStatus;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default

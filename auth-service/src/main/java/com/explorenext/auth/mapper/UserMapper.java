@@ -62,6 +62,8 @@ public class UserMapper {
                 .subscriptionActive(subActive)
                 .profile(profile)
                 .partner(partner)
+                .bookingPartnerId(user.getBookingPartnerId())
+                .bookingPartnerStatus(user.getBookingPartnerStatus())
                 .createdAt(user.getCreatedAt())
                 .build();
     }

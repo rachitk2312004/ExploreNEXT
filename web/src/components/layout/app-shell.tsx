@@ -26,9 +26,14 @@ import {
   BarChart3,
   DollarSign,
   Plus,
+  Hotel,
+  BedDouble,
+  Car,
+  Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isPartnerUser } from "@/lib/auth-routing";
+import { NotificationsLink } from "@/components/layout/notifications-link";
 
 // ── Traveler nav ────────────────────────────────────────
 const primaryNav = [
@@ -58,6 +63,30 @@ const libraryNav = [
     label: "My Trips",
     icon: Map,
     match: (p: string) => p.startsWith("/profile/trips"),
+  },
+  {
+    href: "/my-bookings/hotels",
+    label: "Hotel Bookings",
+    icon: CalendarCheck,
+    match: (p: string) => p === "/my-bookings/hotels" || p.startsWith("/my-bookings/hotels"),
+  },
+  {
+    href: "/my-bookings/hostels",
+    label: "Hostel Bookings",
+    icon: BedDouble,
+    match: (p: string) => p.startsWith("/my-bookings/hostels"),
+  },
+  {
+    href: "/my-bookings/houses",
+    label: "Homestay Bookings",
+    icon: Home,
+    match: (p: string) => p.startsWith("/my-bookings/houses"),
+  },
+  {
+    href: "/my-bookings/taxis",
+    label: "Taxi Rides",
+    icon: Car,
+    match: (p: string) => p.startsWith("/my-bookings/taxis"),
   },
   {
     href: "/profile/saved",
@@ -116,6 +145,10 @@ const partnerNav = [
     label: "Hub",
     items: [
       { href: "/partner/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/partner/hotels", label: "Hotels", icon: Hotel },
+      { href: "/partner/hostels", label: "Hostels", icon: BedDouble },
+      { href: "/partner/houses", label: "Homestays", icon: Home },
+      { href: "/partner/taxis", label: "Taxis", icon: Car },
       { href: "/partner/inventory", label: "My Listings", icon: Package },
       { href: "/partner/bookings", label: "Bookings", icon: CalendarCheck },
     ],
@@ -203,8 +236,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPro = isPremiumUser(user);
   const isAdmin = user?.roles.includes("ADMIN");
   const isPartner = isPartnerUser(user);
-  /** Partners always see partner hub navigation (not traveler Overview/Discover/etc.). */
-  const isPartnerMode = isPartner;
+  /** Onboarding is complete once the booking-service partner profile exists. */
+  const hasOnboarded = Boolean(user?.bookingPartnerId);
+  /** Partner who has finished onboarding sees the full Hub nav. */
+  const isPartnerMode = isPartner && hasOnboarded;
+  /** Partner who still needs to complete onboarding sees only the setup CTA. */
+  const isPartnerOnboarding = isPartner && !hasOnboarded;
 
   const showSuggestPlace = isPro;
   const libraryItems = showSuggestPlace ? [...libraryNav, premiumLibraryNav] : libraryNav;
@@ -230,9 +267,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .join("")
     .toUpperCase();
 
-  const mobileNav = isPartnerMode
-    ? partnerMobileNav
-    : [primaryNav[0], primaryNav[1], primaryNav[2], libraryNav[0], accountNav[1]];
+  const mobileNav = isPartnerOnboarding
+    ? [{ href: "/partner", label: "Setup", icon: Package }]
+    : isPartnerMode
+      ? partnerMobileNav
+      : [primaryNav[0], primaryNav[1], primaryNav[2], libraryNav[0], accountNav[1]];
+
+  /** Any partner (onboarded or not) uses the partner-styled chrome. */
+  const usePartnerChrome = isPartner;
 
   return (
     <div className="min-h-screen bg-[#0A0E1A]">
@@ -240,7 +282,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-[228px] flex-col rounded-2xl border border-white/8 bg-[#111827]/80 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl lg:flex">
         {/* Logo */}
         <Link
-          href={isPartnerMode ? "/partner/dashboard" : "/dashboard"}
+          href={isPartnerMode ? "/partner/dashboard" : isPartnerOnboarding ? "/partner" : "/dashboard"}
           className="mb-6 flex items-center gap-2.5 px-2 font-display text-lg font-bold text-white"
         >
           <motion.span
@@ -255,7 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
 
         {/* Identity strip — switches between user and business */}
-        {isPartnerMode ? (
+        {usePartnerChrome ? (
           <div className="mb-5 rounded-xl border border-[#D4A853]/12 bg-[#D4A853]/5 px-3 py-3">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#D4A853]/40 to-[#D4A853]/15 font-mono-data text-xs font-bold text-[#D4A853]">
@@ -263,7 +305,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-white">{businessName}</p>
-                <span className="role-badge role-badge-partner text-[9px]">Partner Hub</span>
+                <span className="role-badge role-badge-partner text-[9px]">
+                  {isPartnerMode ? "Partner Hub" : "Setup pending"}
+                </span>
               </div>
             </div>
           </div>
@@ -285,8 +329,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* ── Partner Nav ── */}
-        {isPartnerMode ? (
+        {/* ── Partner onboarding (pre-approval): hide the entire Hub nav ── */}
+        {isPartnerOnboarding ? (
+          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+            <div className="rounded-xl border border-[#D4A853]/20 bg-[#D4A853]/5 p-4">
+              <p className="text-sm font-semibold text-white">Complete your partner setup</p>
+              <p className="mt-1 text-xs text-white/50">
+                Finish business onboarding to unlock your dashboard, listings, and bookings.
+              </p>
+              <Link
+                href="/partner"
+                className="mt-3 flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#D4A853] to-[#E8614D] px-3 py-2 text-xs font-semibold text-white"
+              >
+                <Plus className="h-4 w-4" />
+                Start onboarding
+              </Link>
+            </div>
+          </nav>
+        ) : isPartnerMode ? (
+          /* ── Partner Hub Nav (onboarded) ── */
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
             {partnerNav.map((section) => (
               <div key={section.label}>
@@ -303,6 +364,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
             ))}
+
+            <div className="mt-3">
+              <NotificationsLink />
+            </div>
 
             {/* Add new listing CTA */}
             <div className="mt-4">
@@ -355,6 +420,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
 
             <NavSection label="Account" />
+            <NotificationsLink />
             {isPro ? (
               <NavLink
                 item={{

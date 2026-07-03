@@ -29,6 +29,7 @@ public class InventoryDetailResponse {
     private String currency;
     private int capacity;
     private String amenities;
+    private String rules;
     private List<InventoryMediaResponse> media;
     private List<AvailabilitySlotResponse> availability;
 }

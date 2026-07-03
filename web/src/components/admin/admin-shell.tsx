@@ -20,6 +20,10 @@ import {
   ShieldAlert,
   LogOut,
   Tag,
+  Hotel,
+  BedDouble,
+  Home,
+  Car,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +39,10 @@ const NAV_SECTIONS = [
     items: [
       { href: "/admin/users", label: "Users", icon: Users },
       { href: "/admin/partners", label: "Partners", icon: Store },
+      { href: "/admin/hotels", label: "Hotels", icon: Hotel },
+      { href: "/admin/hostels", label: "Hostels", icon: BedDouble },
+      { href: "/admin/houses", label: "Homestays", icon: Home },
+      { href: "/admin/taxis", label: "Taxis", icon: Car },
       { href: "/admin/places", label: "Listings", icon: MapPin },
       { href: "/admin/categories", label: "Categories", icon: Tag },
     ],

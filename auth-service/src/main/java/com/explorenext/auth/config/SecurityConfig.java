@@ -56,7 +56,9 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/api-docs/**",
             "/v3/api-docs/**",
-            "/actuator/health"
+            "/actuator/health",
+            // Internal service-to-service calls: JWT not required; validated by X-Service-Key header
+            "/api/v1/internal/**"
     };
 
     @Bean

@@ -8,10 +8,6 @@ export async function register(payload: {
   phoneNumber: string;
   countryCode?: string;
   role: RegistrationRole;
-  businessName?: string;
-  businessType?: string;
-  businessAddress?: string;
-  contactNumber?: string;
 }) {
   const { data } = await apiClient.post<ApiResponse<User>>("/api/v1/auth/register", payload);
   return data;

@@ -10,7 +10,6 @@ import com.explorenext.auth.dto.request.VerifyEmailRequest;
 import com.explorenext.auth.dto.response.AuthResponse;
 import com.explorenext.auth.dto.response.UserResponse;
 import com.explorenext.auth.entity.EmailVerificationToken;
-import com.explorenext.auth.entity.PartnerProfile;
 import com.explorenext.auth.entity.PasswordResetToken;
 import com.explorenext.auth.entity.RefreshToken;
 import com.explorenext.auth.entity.Role;
@@ -19,7 +18,6 @@ import com.explorenext.auth.entity.User;
 import com.explorenext.auth.entity.UserProfile;
 import com.explorenext.auth.entity.UserRole;
 import com.explorenext.auth.enums.AuthProvider;
-import com.explorenext.auth.enums.PartnerStatus;
 import com.explorenext.auth.enums.RegistrationRole;
 import com.explorenext.auth.enums.RoleName;
 import com.explorenext.auth.enums.SubscriptionType;
@@ -105,20 +103,10 @@ public class AuthService {
         UserProfile profile = UserProfile.builder().user(user).build();
         user.setUserProfile(profile);
 
-        if (request.getRole() == RegistrationRole.PARTNER) {
-            validatePartnerRegistration(request);
-            PartnerProfile partnerProfile = PartnerProfile.builder()
-                    .user(user)
-                    .businessName(request.getBusinessName())
-                    .businessType(request.getBusinessType())
-                    .licenseDetails(request.getLicenseDetails())
-                    .governmentId(request.getGovernmentId())
-                    .businessAddress(request.getBusinessAddress())
-                    .contactNumber(request.getContactNumber())
-                    .status(PartnerStatus.PENDING)
-                    .build();
-            user.setPartnerProfile(partnerProfile);
-        }
+        // Phase 1: partner business information is no longer collected at registration.
+        // The PARTNER role is assigned here; business details are captured during the
+        // booking-service onboarding wizard (POST /api/v1/partners/register).
+        // partner_profiles rows created by the old flow are preserved as-is.
 
         if (appProperties.getDev().isAutoVerifyEmail()) {
             user.setEmailVerified(true);
@@ -154,9 +142,10 @@ public class AuthService {
         }
 
         user.setEmailVerified(true);
-        if (user.getPartnerProfile() == null) {
-            user.setActive(true);
-        }
+        // Phase 1: all users (including PARTNER role) become active after email verification.
+        // Partners can log in immediately to start the booking-service onboarding flow.
+        // Login access is controlled by booking-service partner status checks per endpoint.
+        user.setActive(true);
         verificationToken.setUsed(true);
         verificationToken.setUsedAt(Instant.now());
         userRepository.save(user);
@@ -233,7 +222,7 @@ public class AuthService {
     public void logoutAllDevices(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AuthException("User not found", ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND));
-        refreshTokenRepository.revokeAllByUser(user);
+        refreshTokenRepository.revokeAllByUser(user, Instant.now());
         userSessionRepository.deactivateAllByUser(user);
     }
 
@@ -267,7 +256,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         resetToken.setUsed(true);
         resetToken.setUsedAt(Instant.now());
-        refreshTokenRepository.revokeAllByUser(user);
+        refreshTokenRepository.revokeAllByUser(user, Instant.now());
         userRepository.save(user);
     }
 
@@ -292,14 +281,6 @@ public class AuthService {
             user.setLockedUntil(Instant.now().plus(appProperties.getAccountLockDurationMinutes(), ChronoUnit.MINUTES));
         }
         userRepository.save(user);
-    }
-
-    private void validatePartnerRegistration(RegisterRequest request) {
-        if (request.getBusinessName() == null || request.getBusinessType() == null
-                || request.getBusinessAddress() == null || request.getContactNumber() == null) {
-            throw new AuthException("Partner registration requires business details",
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST);
-        }
     }
 
 }

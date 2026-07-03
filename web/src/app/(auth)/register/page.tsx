@@ -8,8 +8,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { registerSchema } from "@/lib/validations/auth";
 import { register as registerApi } from "@/lib/api/auth";
 import { getApiErrorMessage } from "@/lib/api/errors";
-import { BusinessTypeCards } from "@/components/partner/business-type-cards";
-import type { PartnerType } from "@/lib/api/bookings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +36,6 @@ function RegisterForm() {
     defaultValues: {
       role: "USER",
       countryCode: "+91",
-      businessType: "HOTEL_OWNER",
     },
   });
 
@@ -53,23 +50,14 @@ function RegisterForm() {
   const onSubmit = async (data: FormData) => {
     setApiError(null);
     try {
-      const payload = {
+      const res = await registerApi({
         fullName: data.fullName.trim(),
         email: data.email.trim().toLowerCase(),
         password: data.password,
         phoneNumber: data.phoneNumber.trim(),
         countryCode: data.countryCode ?? "+91",
         role: data.role,
-        ...(data.role === "PARTNER"
-          ? {
-              businessName: data.businessName?.trim(),
-              businessType: data.businessType,
-              businessAddress: data.businessAddress?.trim(),
-              contactNumber: data.contactNumber?.trim(),
-            }
-          : {}),
-      };
-      const res = await registerApi(payload);
+      });
       if (!res.success) throw new Error(res.message);
       router.push(`/verify-email?email=${encodeURIComponent(data.email)}`);
     } catch (e: unknown) {
@@ -126,37 +114,9 @@ function RegisterForm() {
           />
         </div>
         {role === "PARTNER" && (
-          <>
-            <div>
-              <Label className="mb-3 block text-text-secondary">Business type</Label>
-              <Controller
-                name="businessType"
-                control={control}
-                render={({ field }) => (
-                  <BusinessTypeCards
-                    value={(field.value as PartnerType) ?? "HOTEL_OWNER"}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              <FieldError message={errors.businessType?.message} />
-            </div>
-            <div>
-              <Label className="text-text-secondary">Business name</Label>
-              <Input className="mt-1.5" {...register("businessName")} />
-              <FieldError message={errors.businessName?.message} />
-            </div>
-            <div>
-              <Label className="text-text-secondary">Business address</Label>
-              <Input className="mt-1.5" {...register("businessAddress")} />
-              <FieldError message={errors.businessAddress?.message} />
-            </div>
-            <div>
-              <Label className="text-text-secondary">Contact number</Label>
-              <Input className="mt-1.5" {...register("contactNumber")} />
-              <FieldError message={errors.contactNumber?.message} />
-            </div>
-          </>
+          <p className="rounded-lg border border-orange-400/20 bg-orange-400/5 px-4 py-3 text-sm text-orange-300">
+            After verifying your email you&apos;ll complete your business profile in the partner onboarding wizard.
+          </p>
         )}
         {apiError && <p className="text-xs text-danger">{apiError}</p>}
         <Button type="submit" variant="glow" className="w-full" disabled={isSubmitting}>

@@ -37,7 +37,12 @@ export interface User {
   subscriptionType: SubscriptionType;
   subscriptionActive: boolean;
   profile?: UserProfile;
+  /** Legacy auth-service partner profile (old flow, kept for backward compat). Null for new registrations. */
   partner?: { businessName?: string; businessType?: string; status?: string };
+  /** Booking-service Partner UUID. Populated after the booking partner onboarding is approved. */
+  bookingPartnerId?: string;
+  /** Denormalised partner status from booking-service. */
+  bookingPartnerStatus?: "PENDING" | "UNDER_REVIEW" | "APPROVED" | "SUSPENDED" | "REJECTED";
   createdAt?: string;
 }
 

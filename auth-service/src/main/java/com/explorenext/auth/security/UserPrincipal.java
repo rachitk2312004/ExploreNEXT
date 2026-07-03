@@ -1,6 +1,7 @@
 package com.explorenext.auth.security;
 
 import com.explorenext.auth.entity.User;
+import com.explorenext.auth.enums.PartnerStatus;
 import com.explorenext.auth.enums.RoleName;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
@@ -22,6 +23,9 @@ public class UserPrincipal implements UserDetails {
     private final boolean emailVerified;
     private final boolean profileCompleted;
     private final Collection<? extends GrantedAuthority> authorities;
+    /** Null until the user has an approved booking-service partner profile. */
+    private final UUID bookingPartnerId;
+    private final PartnerStatus bookingPartnerStatus;
 
     public UserPrincipal(User user) {
         this.id = user.getId();
@@ -33,6 +37,8 @@ public class UserPrincipal implements UserDetails {
         this.authorities = user.getUserRoles().stream()
                 .map(ur -> new SimpleGrantedAuthority("ROLE_" + ur.getRole().getName().name()))
                 .collect(Collectors.toSet());
+        this.bookingPartnerId = user.getBookingPartnerId();
+        this.bookingPartnerStatus = user.getBookingPartnerStatus();
     }
 
     public Set<RoleName> getRoles() {

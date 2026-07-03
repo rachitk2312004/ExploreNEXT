@@ -37,6 +37,8 @@ public class Booking extends BaseEntity {
     private Instant confirmedAt;
     private Instant cancelledAt;
     private String cancellationReason;
+    private Instant checkedInAt;
+    private Instant checkedOutAt;
 
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

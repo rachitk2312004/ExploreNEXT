@@ -20,6 +20,7 @@ import Toast from "react-native-toast-message";
 import * as Haptics from "expo-haptics";
 import { login, saveTokens } from "../../src/lib/api";
 import { useAuth } from "../../src/store/auth";
+import { isPartnerRole } from "../../src/constants/partner";
 import { ForgotPasswordSheet } from "../../src/components/auth/ForgotPasswordSheet";
 import { PasswordInput } from "../../src/components/auth/PasswordInput";
 import { Button, Input } from "../../src/components/ui";
@@ -75,6 +76,10 @@ export default function LoginScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (!res.data.user.profileCompleted) {
         router.replace("/profile/onboarding" as never);
+      } else if (isPartnerRole(res.data.user.roles)) {
+        // PARTNER users land on /partner which checks onboarding status and redirects
+        // to /partner/onboard (not yet started) or /partner/(tabs)/dashboard (approved)
+        router.replace("/partner" as never);
       } else {
         router.replace("/(app)/explore");
       }

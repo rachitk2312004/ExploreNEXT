@@ -22,5 +22,9 @@ public class BookingResponse {
     private String notes;
     private Instant confirmedAt;
     private Instant cancelledAt;
+    private Instant checkedInAt;
+    private Instant checkedOutAt;
+    private UUID guestUserId;
+    private String guestName;
     private List<BookingItemResponse> items;
 }

@@ -15,8 +15,8 @@ export function RevenueChart({
   onPeriodChange,
 }: {
   trends: { periodStart: string; revenue: number }[];
-  period: string;
-  onPeriodChange: (p: string) => void;
+  period?: string;
+  onPeriodChange?: (p: string) => void;
 }) {
   const max = Math.max(...trends.map((t) => Number(t.revenue)), 1);
   const points = trends.map((t, i) => {
@@ -29,21 +29,23 @@ export function RevenueChart({
     <div className="card-tactile p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-lg font-semibold text-primary">Revenue</h2>
-        <div className="flex gap-1 rounded-full bg-background p-1">
-          {PERIODS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onPeriodChange(p.id)}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                period === p.id ? "bg-primary text-white" : "text-text-secondary hover:text-primary"
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        {onPeriodChange && (
+          <div className="flex gap-1 rounded-full bg-background p-1">
+            {PERIODS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onPeriodChange(p.id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  period === p.id ? "bg-primary text-white" : "text-text-secondary hover:text-primary"
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="mt-6 h-40">
         {trends.length > 0 ? (

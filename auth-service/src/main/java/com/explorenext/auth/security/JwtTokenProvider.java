@@ -36,11 +36,23 @@ public class JwtTokenProvider {
                 .map(a -> a.getAuthority().replace("ROLE_", ""))
                 .collect(Collectors.toList());
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(principal.getId().toString())
                 .claim("email", principal.getEmail())
                 .claim("roles", roles)
-                .claim("sessionId", sessionId)
+                .claim("sessionId", sessionId);
+
+        // Partner claims — omitted from tokens for non-partner users to keep payloads small.
+        // bookingPartnerId is set only after the booking-service approves the partner profile.
+        // partnerStatus reflects the denormalised booking-service status (APPROVED/SUSPENDED/REJECTED).
+        if (principal.getBookingPartnerId() != null) {
+            builder.claim("bookingPartnerId", principal.getBookingPartnerId().toString());
+        }
+        if (principal.getBookingPartnerStatus() != null) {
+            builder.claim("partnerStatus", principal.getBookingPartnerStatus().name());
+        }
+
+        return builder
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
                 .signWith(getSigningKey())

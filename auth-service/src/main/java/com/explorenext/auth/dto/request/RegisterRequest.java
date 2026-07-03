@@ -1,6 +1,5 @@
 package com.explorenext.auth.dto.request;
 
-import com.explorenext.auth.enums.PartnerType;
 import com.explorenext.auth.enums.RegistrationRole;
 import com.explorenext.auth.validation.StrongPassword;
 import jakarta.validation.constraints.Email;
@@ -10,6 +9,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+/**
+ * Phase 1: partner business details are no longer collected at registration.
+ * The PARTNER role is assigned here; business information is captured during
+ * the booking-service onboarding wizard (POST /api/v1/partners/register).
+ */
 @Data
 public class RegisterRequest {
 
@@ -33,12 +37,4 @@ public class RegisterRequest {
 
     @NotNull(message = "Role selection is required")
     private RegistrationRole role;
-
-    // Partner-specific fields
-    private String businessName;
-    private PartnerType businessType;
-    private String licenseDetails;
-    private String governmentId;
-    private String businessAddress;
-    private String contactNumber;
 }

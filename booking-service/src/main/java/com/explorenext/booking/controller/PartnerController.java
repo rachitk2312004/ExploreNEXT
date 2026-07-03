@@ -37,6 +37,12 @@ public class PartnerController {
         return ResponseEntity.ok(ApiResponse.success("Partner profile", partnerService.getProfile(SecurityUtils.currentUserId())));
     }
 
+    @PostMapping("/resubmit")
+    public ResponseEntity<ApiResponse<PartnerResponse>> resubmit() {
+        return ResponseEntity.ok(ApiResponse.success("Application resubmitted",
+                partnerService.resubmit(SecurityUtils.currentUserId())));
+    }
+
     @PostMapping(value = "/{partnerId}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Void>> uploadDocument(
             @PathVariable UUID partnerId,

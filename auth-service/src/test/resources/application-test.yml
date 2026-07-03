@@ -47,3 +47,8 @@ app:
     cloud-name: test
     api-key: test
     api-secret: test
+
+management:
+  health:
+    mail:
+      enabled: false

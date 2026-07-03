@@ -16,24 +16,15 @@ import { Button, Card, Input } from "../../src/components/ui";
 import { ScreenHeader } from "../../src/components/ui/ScreenHeader";
 import { colors, spacing, typography } from "../../src/theme";
 
-const schema = z
-  .object({
-    fullName: z.string().min(2, "Enter your full name"),
-    email: z.string().email("Enter a valid email"),
-    phoneNumber: z.string().regex(/^[0-9]{10}$/, "Enter a 10-digit phone number"),
-    password: z.string().min(8, "At least 8 characters"),
-    role: z.enum(["USER", "PARTNER"]),
-    businessName: z.string().optional(),
-    businessAddress: z.string().optional(),
-    contactNumber: z.string().optional(),
-  })
-  .superRefine((data, ctx) => {
-    if (data.role === "PARTNER") {
-      if (!data.businessName) ctx.addIssue({ code: "custom", message: "Business name required", path: ["businessName"] });
-      if (!data.businessAddress) ctx.addIssue({ code: "custom", message: "Address required", path: ["businessAddress"] });
-      if (!data.contactNumber) ctx.addIssue({ code: "custom", message: "Contact required", path: ["contactNumber"] });
-    }
-  });
+// Phase 1: partner business details are collected during the onboarding wizard,
+// not at registration. Only role selection is needed here.
+const schema = z.object({
+  fullName: z.string().min(2, "Enter your full name"),
+  email: z.string().email("Enter a valid email"),
+  phoneNumber: z.string().regex(/^[0-9]{10}$/, "Enter a 10-digit phone number"),
+  password: z.string().min(8, "At least 8 characters"),
+  role: z.enum(["USER", "PARTNER"]),
+});
 
 type FormValues = z.infer<typeof schema>;
 
@@ -56,9 +47,6 @@ export default function RegisterScreen() {
       phoneNumber: "",
       password: "",
       role: (params.role === "PARTNER" ? "PARTNER" : "USER") as RegistrationRole,
-      businessName: "",
-      businessAddress: "",
-      contactNumber: "",
     },
   });
 
@@ -75,10 +63,6 @@ export default function RegisterScreen() {
         phoneNumber: values.phoneNumber,
         countryCode: "+91",
         role: values.role,
-        businessName: values.role === "PARTNER" ? values.businessName : undefined,
-        businessType: values.role === "PARTNER" ? "HOTEL" : undefined,
-        businessAddress: values.role === "PARTNER" ? values.businessAddress : undefined,
-        contactNumber: values.role === "PARTNER" ? values.contactNumber : undefined,
       });
       if (!res.success) throw new Error(res.message);
       setRegisteredEmail(values.email);
@@ -158,29 +142,11 @@ export default function RegisterScreen() {
         </Card>
 
         {role === "PARTNER" ? (
-          <Card style={styles.card}>
-            <Text style={styles.cardTitle}>Business details</Text>
-            <Controller
-              control={control}
-              name="businessName"
-              render={({ field: { onChange, value } }) => (
-                <Input label="Business name" value={value} onChangeText={onChange} error={errors.businessName?.message} />
-              )}
-            />
-            <Controller
-              control={control}
-              name="businessAddress"
-              render={({ field: { onChange, value } }) => (
-                <Input label="Business address" value={value} onChangeText={onChange} error={errors.businessAddress?.message} style={{ marginTop: spacing.md }} />
-              )}
-            />
-            <Controller
-              control={control}
-              name="contactNumber"
-              render={({ field: { onChange, value } }) => (
-                <Input label="Contact number" keyboardType="phone-pad" value={value} onChangeText={onChange} error={errors.contactNumber?.message} style={{ marginTop: spacing.md }} />
-              )}
-            />
+          <Card style={[styles.card, { borderColor: colors.accent }]}>
+            <Text style={[styles.cardTitle, { color: colors.accent }]}>Partner account</Text>
+            <Text style={[typography.bodyS, { color: colors.textSecondary }]}>
+              After verifying your email you&apos;ll complete your business profile in the partner onboarding wizard.
+            </Text>
           </Card>
         ) : null}
 

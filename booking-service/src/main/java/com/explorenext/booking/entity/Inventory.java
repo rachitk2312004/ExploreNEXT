@@ -50,6 +50,8 @@ public class Inventory extends BaseEntity {
     private Long version = 0L;
     @Column(columnDefinition = "TEXT")
     private String amenities;
+    @Column(columnDefinition = "TEXT")
+    private String rules;
 
     @OneToMany(mappedBy = "inventory", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("displayOrder ASC")

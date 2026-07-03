@@ -220,6 +220,7 @@ export default function TripMembersPage({ params }: { params: Promise<{ id: stri
             onClick={() => {
               resetAddForm({
                 setFullName,
+                setAge,
                 setIdType,
                 setIdNumber,
                 setIdFile,

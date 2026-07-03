@@ -10,4 +10,6 @@ import java.util.UUID;
 public interface MessageRepository extends JpaRepository<Message, UUID> {
     Page<Message> findByChatRoomIdAndDeletedFalseOrderByCreatedAtAsc(UUID chatRoomId, Pageable pageable);
     long countByChatRoomIdAndReadAtIsNullAndDeletedFalseAndSenderIdNot(UUID chatRoomId, UUID senderId);
+
+    java.util.Optional<Message> findFirstByChatRoomIdAndDeletedFalseOrderByCreatedAtDesc(UUID chatRoomId);
 }
