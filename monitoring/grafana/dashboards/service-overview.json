@@ -1,0 +1,66 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "title": "ExploreNEXT — Service Overview",
+  "uid": "explorenext-overview",
+  "timezone": "",
+  "schemaVersion": 39,
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": "Prometheus",
+        "query": "label_values(up, service)",
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Up",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "up{service=~\"$service\"}", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Request rate (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [{ "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"$service\"}[5m]))", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "5xx error rate",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [{ "expr": "sum by (service) (rate(http_server_requests_seconds_count{service=~\"$service\",status=~\"5..\"}[5m]))", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency p95 (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{service=~\"$service\"}[5m])))", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "JVM heap used / max",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [{ "expr": "sum by (service) (jvm_memory_used_bytes{service=~\"$service\",area=\"heap\"}) / sum by (service) (jvm_memory_max_bytes{service=~\"$service\",area=\"heap\"})", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Hikari active connections",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "targets": [{ "expr": "hikaricp_connections_active{service=~\"$service\"}", "legendFormat": "{{service}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Hikari pending threads",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "targets": [{ "expr": "hikaricp_connections_pending{service=~\"$service\"}", "legendFormat": "{{service}}" }]
+    }
+  ]
+}

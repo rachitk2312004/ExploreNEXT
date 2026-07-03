@@ -79,4 +79,13 @@ public class PlatformRefund extends BaseEntity {
 
     @Column(name = "processed_at")
     private Instant processedAt;
+
+    @Column(name = "finance_payment_id")
+    private UUID financePaymentId;
+
+    @Column(name = "provider_refund_id", length = 255)
+    private String providerRefundId;
+
+    @Column(name = "disbursed_at")
+    private Instant disbursedAt;
 }

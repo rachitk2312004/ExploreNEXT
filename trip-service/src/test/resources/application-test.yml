@@ -17,7 +17,7 @@ spring:
 
 app:
   jwt:
-    secret: test-secret-key-minimum-32-characters-long-for-hs256
+    secret: gJhtnBIe+prcgMAeoL9IDGAYJJvoHg3xiF0EaGX2DKE=
   cloudinary:
     cloud-name: test
     api-key: test

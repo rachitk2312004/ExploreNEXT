@@ -1,0 +1,223 @@
+# ExploreNEXT — full-stack production-style composition.
+# Brings up all 5 backend services behind shared Postgres, Redis and Mongo,
+# plus Prometheus + Grafana for observability.
+#
+# Usage:
+#   cp .env.prod.example .env.prod
+#   # edit .env.prod (JWT_SECRET, INTERNAL_SERVICE_KEY, DB creds, provider keys...)
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Each backend image is built from its service directory (expects the fat jar in target/,
+# produced by `mvn -pl <svc> clean package`). See deploy/README.md.
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  networks: [explorenext]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+x-jvm-env: &jvm-env
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=50 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks: [explorenext]
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_MULTIPLE_DATABASES: explorenext_auth,explorenext_places,explorenext_trips,explorenext_bookings,explorenext_social
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [explorenext]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    networks: [explorenext]
+    environment:
+      MONGO_INITDB_DATABASE: explorenext_social
+    volumes:
+      - mongo_data:/data/db
+
+  auth-service:
+    <<: *service-defaults
+    build: ../auth-service
+    image: explorenext/auth-service:${IMAGE_TAG:-latest}
+    ports: ["8080:8080"]
+    environment:
+      <<: *jvm-env
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: explorenext_auth
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      APP_FRONTEND_URL: ${FRONTEND_URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  place-service:
+    <<: *service-defaults
+    build: ../place-service
+    image: explorenext/place-service:${IMAGE_TAG:-latest}
+    ports: ["8081:8081"]
+    environment:
+      <<: *jvm-env
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_NAME: explorenext_places
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  trip-service:
+    <<: *service-defaults
+    build: ../trip-service
+    image: explorenext/trip-service:${IMAGE_TAG:-latest}
+    ports: ["8082:8082"]
+    environment:
+      <<: *jvm-env
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_NAME: explorenext_trips
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  booking-service:
+    <<: *service-defaults
+    build: ../booking-service
+    image: explorenext/booking-service:${IMAGE_TAG:-latest}
+    ports: ["8083:8083"]
+    environment:
+      <<: *jvm-env
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_NAME: explorenext_bookings
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-MOCK}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      STRIPE_API_KEY: ${STRIPE_API_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  social-service:
+    <<: *service-defaults
+    build: ../social-service
+    image: explorenext/social-service:${IMAGE_TAG:-latest}
+    ports: ["8084:8084"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      mongo: { condition: service_started }
+    environment:
+      <<: *jvm-env
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_NAME: explorenext_social
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MONGODB_URI: mongodb://mongo:27017/explorenext_social
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health/readiness | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    networks: [explorenext]
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - prometheus_data:/prometheus
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    networks: [explorenext]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+
+networks:
+  explorenext:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  mongo_data:
+  prometheus_data:
+  grafana_data:

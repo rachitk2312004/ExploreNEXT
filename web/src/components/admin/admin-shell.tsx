@@ -24,6 +24,10 @@ import {
   BedDouble,
   Home,
   Car,
+  Bus,
+  Bike,
+  Wallet,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +36,8 @@ const NAV_SECTIONS = [
     label: "Control Center",
     items: [
       { href: "/admin/analytics", label: "Overview", icon: LayoutDashboard },
+      { href: "/admin/finance", label: "Finance", icon: Wallet },
+      { href: "/admin/ai", label: "AI Planner", icon: Sparkles },
     ],
   },
   {
@@ -43,6 +49,9 @@ const NAV_SECTIONS = [
       { href: "/admin/hostels", label: "Hostels", icon: BedDouble },
       { href: "/admin/houses", label: "Homestays", icon: Home },
       { href: "/admin/taxis", label: "Taxis", icon: Car },
+      { href: "/admin/buses", label: "Buses", icon: Bus },
+      { href: "/admin/bikes", label: "Bikes", icon: Bike },
+      { href: "/admin/cars", label: "Cars", icon: Car },
       { href: "/admin/places", label: "Listings", icon: MapPin },
       { href: "/admin/categories", label: "Categories", icon: Tag },
     ],

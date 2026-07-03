@@ -16,6 +16,7 @@ import {
   Rss,
   CreditCard,
   Shield,
+  Sparkles,
   LogOut,
   MapPin,
   MapPinned,
@@ -30,6 +31,8 @@ import {
   BedDouble,
   Car,
   Home,
+  Bus,
+  Bike,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isPartnerUser } from "@/lib/auth-routing";
@@ -42,6 +45,12 @@ const primaryNav = [
     label: "Overview",
     icon: LayoutDashboard,
     match: (p: string) => p === "/dashboard",
+  },
+  {
+    href: "/planner",
+    label: "AI Planner",
+    icon: Sparkles,
+    match: (p: string) => p.startsWith("/planner"),
   },
   {
     href: "/explore",
@@ -89,6 +98,24 @@ const libraryNav = [
     match: (p: string) => p.startsWith("/my-bookings/taxis"),
   },
   {
+    href: "/my-bookings/buses",
+    label: "Bus Bookings",
+    icon: Bus,
+    match: (p: string) => p.startsWith("/my-bookings/buses"),
+  },
+  {
+    href: "/my-bookings/bikes",
+    label: "Bike Rentals",
+    icon: Bike,
+    match: (p: string) => p.startsWith("/my-bookings/bikes"),
+  },
+  {
+    href: "/my-bookings/cars",
+    label: "Car Rentals",
+    icon: Car,
+    match: (p: string) => p.startsWith("/my-bookings/cars"),
+  },
+  {
     href: "/profile/saved",
     label: "Saved",
     icon: Bookmark,
@@ -108,6 +135,12 @@ const accountNav = [
     label: "Upgrade to Pro",
     icon: CreditCard,
     match: (p: string) => p.startsWith("/subscription"),
+  },
+  {
+    href: "/profile/finance",
+    label: "Payments",
+    icon: CreditCard,
+    match: (p: string) => p.startsWith("/profile/finance"),
   },
   {
     href: "/profile/settings",
@@ -149,6 +182,9 @@ const partnerNav = [
       { href: "/partner/hostels", label: "Hostels", icon: BedDouble },
       { href: "/partner/houses", label: "Homestays", icon: Home },
       { href: "/partner/taxis", label: "Taxis", icon: Car },
+      { href: "/partner/buses", label: "Buses", icon: Bus },
+      { href: "/partner/bikes", label: "Bikes", icon: Bike },
+      { href: "/partner/cars", label: "Cars", icon: Car },
       { href: "/partner/inventory", label: "My Listings", icon: Package },
       { href: "/partner/bookings", label: "Bookings", icon: CalendarCheck },
     ],
@@ -157,6 +193,7 @@ const partnerNav = [
     label: "Insights",
     items: [
       { href: "/partner/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/partner/finance", label: "Finance", icon: DollarSign },
       { href: "/partner/earnings", label: "Earnings", icon: DollarSign },
       { href: "/partner/reviews", label: "Reviews", icon: Star },
     ],

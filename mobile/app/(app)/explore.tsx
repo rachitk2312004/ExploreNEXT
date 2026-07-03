@@ -11,6 +11,10 @@ import {
   GridPlaceCard,
   TrendingPlaceCard,
 } from "../../src/components/places/PlaceCards";
+import { PlatformShortcuts } from "../../src/components/home/PlatformShortcuts";
+import { FeaturedMarketSection } from "../../src/components/home/FeaturedMarketSection";
+import { HomeCouponsBanner } from "../../src/components/home/HomeCouponsBanner";
+import { RecentlyViewedSection } from "../../src/components/home/RecentlyViewedSection";
 import { SectionHeader } from "../../src/components/places/SectionHeader";
 import { Skeleton } from "../../src/components/ui";
 import { CATEGORY_UI } from "../../src/constants/place-categories";
@@ -22,12 +26,17 @@ import {
   type PlaceCategory,
 } from "../../src/lib/api/places";
 import { usePlacesStore } from "../../src/store/places";
+import { trackRecentlyViewed } from "../../src/lib/recently-viewed";
 import { colors, spacing } from "../../src/theme";
 
 const AnimatedFlashList = Animated.createAnimatedComponent(FlashList) as typeof FlashList;
 
 type Section =
   | { type: "categories" }
+  | { type: "shortcuts" }
+  | { type: "featured" }
+  | { type: "coupons" }
+  | { type: "recentlyViewed" }
   | { type: "trending" }
   | { type: "gems" }
   | { type: "recent" }
@@ -35,6 +44,10 @@ type Section =
 
 const SECTIONS: Section[] = [
   { type: "categories" },
+  { type: "shortcuts" },
+  { type: "featured" },
+  { type: "coupons" },
+  { type: "recentlyViewed" },
   { type: "trending" },
   { type: "gems" },
   { type: "recent" },
@@ -90,7 +103,17 @@ export default function ExploreHomeScreen() {
     } as never);
   };
 
-  const goPlace = (slug: string) => router.push(`/places/${slug}` as never);
+  const goPlace = (place: PlaceCard) => {
+    trackRecentlyViewed({
+      id: place.id,
+      type: "place",
+      title: place.name,
+      subtitle: place.city,
+      imageUrl: place.coverImageUrl,
+      route: `/places/${place.slug}`,
+    });
+    router.push(`/places/${place.slug}` as never);
+  };
 
   const renderSection = ({ item }: { item: Section }) => {
     if (item.type === "categories") {
@@ -105,6 +128,18 @@ export default function ExploreHomeScreen() {
         />
       );
     }
+    if (item.type === "shortcuts") {
+      return <PlatformShortcuts />;
+    }
+    if (item.type === "featured") {
+      return <FeaturedMarketSection />;
+    }
+    if (item.type === "coupons") {
+      return <HomeCouponsBanner />;
+    }
+    if (item.type === "recentlyViewed") {
+      return <RecentlyViewedSection />;
+    }
     if (item.type === "trending") {
       return (
         <>
@@ -116,7 +151,7 @@ export default function ExploreHomeScreen() {
             contentContainerStyle={{ paddingLeft: spacing.lg }}
             keyExtractor={(p) => p.id}
             renderItem={({ item: p }) => (
-              <TrendingPlaceCard place={p} onPress={() => goPlace(p.slug)} />
+              <TrendingPlaceCard place={p} onPress={() => goPlace(p)} />
             )}
           />
         </>
@@ -133,7 +168,7 @@ export default function ExploreHomeScreen() {
             contentContainerStyle={{ paddingLeft: spacing.lg }}
             keyExtractor={(p) => p.id}
             renderItem={({ item: p }) => (
-              <GemPlaceCard place={p} onPress={() => goPlace(p.slug)} />
+              <GemPlaceCard place={p} onPress={() => goPlace(p)} />
             )}
           />
         </>
@@ -145,7 +180,7 @@ export default function ExploreHomeScreen() {
           <SectionHeader title="Recently Added" onAction={() => openList()} />
           <View style={styles.grid}>
             {recent.map((p) => (
-              <GridPlaceCard key={p.id} place={p} onPress={() => goPlace(p.slug)} />
+              <GridPlaceCard key={p.id} place={p} onPress={() => goPlace(p)} />
             ))}
           </View>
         </>

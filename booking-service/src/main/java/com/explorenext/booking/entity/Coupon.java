@@ -1,10 +1,12 @@
 package com.explorenext.booking.entity;
 
+import com.explorenext.booking.finance.enums.CouponScope;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Discount coupon applied by the pricing engine. A coupon is either a percentage
@@ -38,4 +40,23 @@ public class Coupon extends BaseEntity {
     private LocalDate validUntil;
     @Column(nullable = false)
     private boolean active = true;
+
+    @Column(name = "partner_id")
+    private UUID partnerId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private CouponScope scope = CouponScope.PLATFORM;
+
+    @Column(name = "usage_limit")
+    private Integer usageLimit;
+
+    @Column(name = "usage_count", nullable = false)
+    private int usageCount = 0;
+
+    @Column(name = "referral_user_id")
+    private UUID referralUserId;
+
+    @Column(length = 20)
+    private String vertical;
 }

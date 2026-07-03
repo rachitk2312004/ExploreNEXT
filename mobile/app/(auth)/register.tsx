@@ -11,6 +11,7 @@ import { PasswordInput } from "../../src/components/auth/PasswordInput";
 import { PasswordStrength } from "../../src/components/auth/PasswordStrength";
 import { PhoneInput } from "../../src/components/auth/PhoneInput";
 import { RoleSelector } from "../../src/components/auth/RoleSelector";
+import { GoogleSignInButton } from "../../src/components/auth/GoogleSignInButton";
 import { VerifyEmailSheet } from "../../src/components/auth/VerifyEmailSheet";
 import { Button, Card, Input } from "../../src/components/ui";
 import { ScreenHeader } from "../../src/components/ui/ScreenHeader";
@@ -152,6 +153,10 @@ export default function RegisterScreen() {
 
         <View style={{ marginTop: spacing.lg }}>
           <Button label="Create My Account" onPress={handleSubmit(onSubmit)} loading={loading} />
+        </View>
+
+        <View style={{ marginTop: spacing.md }}>
+          <GoogleSignInButton />
         </View>
 
         <Pressable onPress={() => router.push("/(auth)/login")} style={styles.signIn}>

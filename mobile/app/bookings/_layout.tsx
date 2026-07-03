@@ -9,6 +9,7 @@ export default function BookingsLayout() {
       <Stack.Screen name="checkout" />
       <Stack.Screen name="success" options={{ animation: "fade" }} />
       <Stack.Screen name="history" />
+      <Stack.Screen name="my/index" />
       <Stack.Screen name="[id]" />
     </Stack>
   );

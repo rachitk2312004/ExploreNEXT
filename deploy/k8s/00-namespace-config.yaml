@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: explorenext
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: explorenext-config
+  namespace: explorenext
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  REDIS_HOST: "redis"
+  MONGODB_URI: "mongodb://mongo:27017/explorenext_social"
+  # Explicit origins only — no wildcards in production.
+  APP_CORS_ALLOWED_ORIGINS: "https://app.explorenext.com,https://admin.explorenext.com"
+  APP_FRONTEND_URL: "https://app.explorenext.com"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+---
+# Template only — DO NOT commit real values. Create via:
+#   kubectl -n explorenext create secret generic explorenext-secrets \
+#     --from-literal=JWT_SECRET=... --from-literal=INTERNAL_SERVICE_KEY=... \
+#     --from-literal=DB_USERNAME=... --from-literal=DB_PASSWORD=...
+apiVersion: v1
+kind: Secret
+metadata:
+  name: explorenext-secrets
+  namespace: explorenext
+type: Opaque
+stringData:
+  JWT_SECRET: "REPLACE_ME"
+  INTERNAL_SERVICE_KEY: "REPLACE_ME"
+  DB_USERNAME: "REPLACE_ME"
+  DB_PASSWORD: "REPLACE_ME"
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  OPENWEATHER_API_KEY: ""
+  RAZORPAY_KEY_ID: ""
+  RAZORPAY_KEY_SECRET: ""
+  RAZORPAY_WEBHOOK_SECRET: ""
+  STRIPE_API_KEY: ""
+  STRIPE_WEBHOOK_SECRET: ""

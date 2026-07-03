@@ -1,0 +1,35 @@
+image:
+  registry: ghcr.io
+  owner: explorenext
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Shared config (non-secret). Secrets come from an existing k8s Secret named `existingSecret`.
+config:
+  SPRING_PROFILES_ACTIVE: prod
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  REDIS_HOST: redis
+  MONGODB_URI: mongodb://mongo:27017/explorenext_social
+  APP_CORS_ALLOWED_ORIGINS: https://app.explorenext.com
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+
+existingSecret: explorenext-secrets
+
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "1", memory: 1Gi }
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# Per-service overrides
+services:
+  auth-service:   { port: 8080, dbName: explorenext_auth }
+  place-service:  { port: 8081, dbName: explorenext_places }
+  trip-service:   { port: 8082, dbName: explorenext_trips }
+  booking-service:{ port: 8083, dbName: explorenext_bookings }
+  social-service: { port: 8084, dbName: explorenext_social }

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useAuth } from "../../src/store/auth";
 import { clearTokens } from "../../src/lib/api";
+import { RoleModeSwitcher } from "../../src/components/auth/RoleModeSwitcher";
 import { AnimatedPressable } from "../../src/components/ui/AnimatedPressable";
 import { Card, StatusBadge } from "../../src/components/ui";
 import { PROFILE_HEADER } from "../../src/constants/images";
@@ -110,11 +111,14 @@ export default function ProfileScreen() {
           <Text style={styles.empty}>Your reviews will appear here.</Text>
         )}
         {tab === "settings" && (
-          <SettingsSections
+          <>
+            <RoleModeSwitcher />
+            <SettingsSections
             onLogout={logout}
             isPartner={isPartnerRole(user?.roles)}
             isAdmin={isAdminRole(user?.roles)}
           />
+          </>
         )}
       </Animated.View>
 
@@ -150,6 +154,9 @@ function SettingsSections({
       rows: [
         { icon: "person-outline", label: "Edit Profile", onPress: () => router.push("/profile/onboarding" as never) },
         { icon: "bed-outline", label: "My Bookings", onPress: () => router.push("/bookings/history" as never) },
+        { icon: "calendar-outline", label: "Booking History", onPress: () => router.push("/bookings/my" as never) },
+        { icon: "wallet-outline", label: "Payments & Invoices", onPress: () => router.push("/profile/finance" as never) },
+        { icon: "sparkles-outline", label: "AI Planner", onPress: () => router.push("/planner" as never) },
         { icon: "lock-closed-outline", label: "Change Password" },
         { icon: "notifications-outline", label: "Notifications" },
       ],

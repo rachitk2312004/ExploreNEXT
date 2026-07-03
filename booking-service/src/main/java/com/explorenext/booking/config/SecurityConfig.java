@@ -2,6 +2,7 @@ package com.explorenext.booking.config;
 
 import com.explorenext.booking.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -16,6 +17,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -25,13 +27,16 @@ import java.util.List;
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtFilter;
 
+    @Value("${app.cors.allowed-origins:}")
+    private String allowedOrigins;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(c -> c.configurationSource(cors()))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/actuator/health", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**", "/ws/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**", "/ws/**").permitAll()
                         // Partner inventory list must be declared before public GET /{id} (otherwise "mine" is treated as an id)
                         .requestMatchers(HttpMethod.GET, "/api/v1/inventories/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/inventories/search").permitAll()
@@ -49,6 +54,17 @@ public class SecurityConfig {
                         // Public taxi discovery (search, detail, fare estimate, review list)
                         .requestMatchers(HttpMethod.GET, "/api/v1/taxis/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/taxis/fare-estimate").permitAll()
+                        // Public bus discovery (search, detail, fare quote, review list)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/buses/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/buses/quote").permitAll()
+                        // Public bike discovery (search, detail, fare quote, review list)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bikes/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bikes/quote").permitAll()
+                        // Public car discovery (search, detail, fare quote, review list)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/cars/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/cars/quote").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/planner/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/finance/webhooks/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/partner/**").hasRole("PARTNER")
                         // Guest hotel bookings + review creation
@@ -63,6 +79,15 @@ public class SecurityConfig {
                         // Guest taxi bookings + review creation
                         .requestMatchers("/api/v1/taxi-bookings/**").authenticated()
                         .requestMatchers("/api/v1/taxi-reviews/**").authenticated()
+                        // Guest bus bookings + review creation
+                        .requestMatchers("/api/v1/bus-bookings/**").authenticated()
+                        .requestMatchers("/api/v1/bus-reviews/**").authenticated()
+                        // Guest bike bookings + review creation
+                        .requestMatchers("/api/v1/bike-bookings/**").authenticated()
+                        .requestMatchers("/api/v1/bike-reviews/**").authenticated()
+                        // Guest car bookings + review creation
+                        .requestMatchers("/api/v1/car-bookings/**").authenticated()
+                        .requestMatchers("/api/v1/car-reviews/**").authenticated()
                         .requestMatchers("/api/v1/bookings/**").authenticated()
                         // Reusable platform modules (owner/guest surfaces)
                         .requestMatchers("/api/v1/documents/**").authenticated()
@@ -74,7 +99,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/partners/**").authenticated()
                         .requestMatchers("/api/v1/inventories/**").authenticated()
                         .requestMatchers("/api/v1/analytics/**").authenticated()
+                        .requestMatchers("/api/v1/finance/**").authenticated()
                         .anyRequest().authenticated())
+                .headers(h -> h
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'"))
+                        .frameOptions(f -> f.deny()))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -82,10 +111,17 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource cors() {
         var c = new CorsConfiguration();
-        c.setAllowedOriginPatterns(List.of("*"));
-        c.setAllowedMethods(List.of("*"));
+        if (allowedOrigins == null || allowedOrigins.isBlank() || "*".equals(allowedOrigins.trim())) {
+            // Dev fallback: reflect any origin, but WITHOUT credentials (safe with Bearer-token auth).
+            c.setAllowedOriginPatterns(List.of("*"));
+            c.setAllowCredentials(false);
+        } else {
+            c.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+                    .map(String::trim).filter(o -> !o.isBlank()).toList());
+            c.setAllowCredentials(true);
+        }
+        c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("*"));
-        c.setAllowCredentials(true);
         var s = new UrlBasedCorsConfigurationSource();
         s.registerCorsConfiguration("/**", c);
         return s;

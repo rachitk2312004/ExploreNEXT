@@ -3,6 +3,7 @@ package com.explorenext.booking.platform.service;
 import com.explorenext.booking.dto.response.PageResponse;
 import com.explorenext.booking.enums.NotificationType;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.finance.refund.FinanceRefundBridge;
 import com.explorenext.booking.platform.dto.RefundResponse;
 import com.explorenext.booking.platform.entity.PlatformRefund;
 import com.explorenext.booking.platform.enums.PlatformEntityType;
@@ -38,6 +39,7 @@ public class RefundService {
     private final PlatformRefundRepository repository;
     private final RefundSourceRegistry sourceRegistry;
     private final NotificationService notificationService;
+    private final FinanceRefundBridge financeRefundBridge;
 
     /** Preview the policy-computed refundable amount without creating a request. */
     public RefundSourceResolver.RefundQuote preview(PlatformEntityType type, UUID bookingId) {
@@ -115,6 +117,7 @@ public class RefundService {
         refund.setProcessedBy(adminId);
         refund.setProcessedAt(Instant.now());
         PlatformRefund saved = repository.save(refund);
+        financeRefundBridge.disburse(saved);
         notificationService.notify(refund.getUserId(), NotificationType.REFUND_COMPLETED, "Refund completed",
                 refund.getCurrency() + " " + refund.getApprovedAmount() + " has been refunded.",
                 refund.getBookingId());

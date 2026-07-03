@@ -1,0 +1,167 @@
+package com.explorenext.booking.service;
+
+import com.explorenext.booking.dto.request.*;
+import com.explorenext.booking.dto.response.*;
+import com.explorenext.booking.entity.*;
+import com.explorenext.booking.enums.BikeBookingStatus;
+import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.repository.BikeBookingRepository;
+import com.explorenext.booking.security.SecurityUtils;
+import com.explorenext.booking.transport.fare.FareBreakdownResponse;
+import com.explorenext.booking.transport.rental.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class BikeBookingService {
+    private final BikeBookingRepository bookingRepository;
+    private final BikeFleetService fleetService;
+    private final BikeFareService fareService;
+    private final BikeMapper mapper;
+    private final RentalAvailability availability;
+    private final RentalFareBuilder fareBuilder;
+
+    public BikeFareQuoteResponse quote(BikeFareQuoteRequest req) {
+        Bike bike = fleetService.requireRentableBike(req.getBikeId());
+        return fareService.quote(req, bike);
+    }
+
+    @Transactional
+    public BikeBookingResponse book(BikeBookingRequest req) {
+        UUID userId = SecurityUtils.currentUserId();
+        Bike bike = fleetService.requireRentableBike(req.getBikeId());
+        RentalPeriod period = new RentalPeriod(req.getPickupAt(), req.getReturnAt());
+        assertAvailable(bike, period, null);
+
+        var fare = fareService.compute(bike, req.getRentalType(), period, req.getCouponCode());
+        FareBreakdownResponse f = fare.fare();
+        var rental = fare.rental();
+
+        BikeBooking booking = BikeBooking.builder()
+                .userId(userId).bike(bike).operator(bike.getOperator()).partnerId(bike.getOperator().getPartner().getId())
+                .rentalType(req.getRentalType()).status(BikeBookingStatus.CONFIRMED)
+                .pickupLocation(req.getPickupLocation()).returnLocation(req.getReturnLocation())
+                .pickupAt(req.getPickupAt()).returnAt(req.getReturnAt())
+                .currency(f.getCurrency())
+                .baseRental(rental.baseRental()).weekendSurcharge(rental.weekendSurcharge())
+                .seasonalSurcharge(rental.seasonalSurcharge()).extraKmCharge(rental.extraKmCharge())
+                .fareSubtotal(f.getFareSubtotal()).couponCode(f.getCouponCode()).couponAmount(f.getCouponAmount())
+                .platformFee(f.getPlatformFee()).taxAmount(f.getTaxAmount())
+                .depositAmount(rental.deposit().getComputedAmount())
+                .totalAmount(f.getTotal().add(rental.deposit().getComputedAmount()))
+                .guestName(req.getGuestName()).guestPhone(req.getGuestPhone()).notes(req.getNotes())
+                .confirmedAt(Instant.now())
+                .build();
+        return mapper.toBooking(bookingRepository.save(booking));
+    }
+
+    public PageResponse<BikeBookingResponse> myBookings(int page, int size) {
+        UUID userId = SecurityUtils.currentUserId();
+        Pageable p = PageRequest.of(page, Math.min(size, 50), Sort.by("createdAt").descending());
+        return PageResponse.from(bookingRepository.findByUserIdAndDeletedFalseOrderByCreatedAtDesc(userId, p).map(mapper::toBooking));
+    }
+
+    @Transactional
+    public BikeBookingResponse cancel(UUID bookingId, String reason) {
+        UUID userId = SecurityUtils.currentUserId();
+        BikeBooking b = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!b.getStatus().occupiesBike())
+            throw new BookingException("Cannot cancel", HttpStatus.BAD_REQUEST);
+        if (b.getPickupAt().isBefore(Instant.now()))
+            throw new BookingException("Cannot cancel after pickup time", HttpStatus.BAD_REQUEST);
+        b.setStatus(BikeBookingStatus.CANCELLED);
+        b.setCancelledAt(Instant.now());
+        b.setCancellationReason(reason);
+        return mapper.toBooking(bookingRepository.save(b));
+    }
+
+    @Transactional
+    public BikeBookingResponse pickup(Partner partner, UUID bookingId, InspectionRequest insp) {
+        BikeBooking b = requirePartnerBooking(partner, bookingId);
+        if (b.getStatus() != BikeBookingStatus.CONFIRMED)
+            throw new BookingException("Only confirmed bookings can be picked up", HttpStatus.BAD_REQUEST);
+        b.setStatus(BikeBookingStatus.PICKED_UP);
+        b.setPickedUpAt(Instant.now());
+        if (insp != null) {
+            b.setOdometerPickup(insp.getOdometer());
+            b.setFuelLevelPickup(insp.getFuelLevel());
+            Inspection inspection = Inspection.builder().inspectedAt(Instant.now())
+                    .odometer(insp.getOdometer()).fuelLevel(insp.getFuelLevel())
+                    .damageNotes(insp.getDamageNotes()).photoUrls(insp.getPhotoUrls())
+                    .inspectorNotes(insp.getInspectorNotes()).build();
+            b.setPickupInspectionJson(mapper.toJson(inspection));
+        }
+        return mapper.toBooking(bookingRepository.save(b));
+    }
+
+    @Transactional
+    public BikeBookingResponse completeReturn(Partner partner, UUID bookingId, BikeReturnRequest req) {
+        BikeBooking b = requirePartnerBooking(partner, bookingId);
+        if (b.getStatus() != BikeBookingStatus.PICKED_UP)
+            throw new BookingException("Bike must be picked up first", HttpStatus.BAD_REQUEST);
+        Instant actualReturn = Instant.now();
+        b.setActualReturnAt(actualReturn);
+        b.setStatus(BikeBookingStatus.RETURNED);
+        b.setReturnedAt(actualReturn);
+
+        BikeRentalOperator op = b.getOperator();
+        LateFee late = fareBuilder.computeLateFee(b.getReturnAt(), actualReturn, op.getLateFeePerHour());
+        b.setLateFee(late.getTotal());
+
+        if (req != null && req.getInspection() != null) {
+            InspectionRequest insp = req.getInspection();
+            b.setOdometerReturn(insp.getOdometer());
+            b.setFuelLevelReturn(insp.getFuelLevel());
+            Inspection inspection = Inspection.builder().inspectedAt(actualReturn)
+                    .odometer(insp.getOdometer()).fuelLevel(insp.getFuelLevel())
+                    .damageNotes(insp.getDamageNotes()).photoUrls(insp.getPhotoUrls()).build();
+            b.setReturnInspectionJson(mapper.toJson(inspection));
+        }
+        if (req != null && req.getExtraKm() != null && req.getExtraKm() > 0) {
+            b.setExtraKmCharge(op.getExtraKmRate().multiply(BigDecimal.valueOf(req.getExtraKm())));
+        }
+        if (req != null && req.getDamageFee() != null) b.setDamageFee(req.getDamageFee());
+        if (req != null && req.getDamageNotes() != null) b.setDamageNotes(req.getDamageNotes());
+
+        b.setTotalAmount(b.getTotalAmount().add(b.getLateFee()).add(b.getExtraKmCharge()).add(b.getDamageFee()));
+        return mapper.toBooking(bookingRepository.save(b));
+    }
+
+    public PageResponse<BikeBookingResponse> partnerBookings(Partner partner, int page, int size) {
+        List<BikeBookingResponse> all = bookingRepository.findByPartnerIdAndDeletedFalse(partner.getId()).stream()
+                .sorted(Comparator.comparing(BikeBooking::getCreatedAt).reversed())
+                .map(mapper::toBooking).collect(Collectors.toList());
+        int from = Math.min(page * size, all.size());
+        int to = Math.min(from + size, all.size());
+        return PageResponse.<BikeBookingResponse>builder().content(all.subList(from, to))
+                .page(page).size(size).totalElements(all.size())
+                .totalPages((int) Math.ceil((double) all.size() / Math.max(size, 1))).last(to >= all.size()).build();
+    }
+
+    private BikeBooking requirePartnerBooking(Partner partner, UUID bookingId) {
+        BikeBooking b = bookingRepository.findById(bookingId).filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!b.getPartnerId().equals(partner.getId()))
+            throw new BookingException("Forbidden", HttpStatus.FORBIDDEN);
+        return b;
+    }
+
+    private void assertAvailable(Bike bike, RentalPeriod period, UUID excludeId) {
+        if (availability.isUnderMaintenance(period.pickupAt(), period.returnAt(), bike.getMaintenanceUntil()))
+            throw new BookingException("Bike is under maintenance", HttpStatus.CONFLICT);
+        List<BikeBookingStatus> active = List.of(BikeBookingStatus.REQUESTED, BikeBookingStatus.CONFIRMED, BikeBookingStatus.PICKED_UP);
+        var conflicts = bookingRepository.findConflicts(bike.getId(), period.pickupAt(), period.returnAt(), active, excludeId);
+        if (!conflicts.isEmpty())
+            throw new BookingException("Bike is not available for the selected period", HttpStatus.CONFLICT);
+    }
+}

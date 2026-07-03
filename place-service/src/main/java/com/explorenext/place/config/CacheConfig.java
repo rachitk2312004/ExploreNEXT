@@ -1,5 +1,6 @@
 package com.explorenext.place.config;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +17,7 @@ import java.time.Duration;
 public class CacheConfig {
 
     @Bean
+    @ConditionalOnBean(RedisConnectionFactory.class)
     public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
         GenericJackson2JsonRedisSerializer json = new GenericJackson2JsonRedisSerializer();
         RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()

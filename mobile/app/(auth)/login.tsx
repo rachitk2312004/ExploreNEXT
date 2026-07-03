@@ -19,9 +19,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Toast from "react-native-toast-message";
 import * as Haptics from "expo-haptics";
 import { login, saveTokens } from "../../src/lib/api";
+import { registerForPushNotifications } from "../../src/services/push-notifications";
 import { useAuth } from "../../src/store/auth";
 import { isPartnerRole } from "../../src/constants/partner";
 import { ForgotPasswordSheet } from "../../src/components/auth/ForgotPasswordSheet";
+import { GoogleSignInButton } from "../../src/components/auth/GoogleSignInButton";
 import { PasswordInput } from "../../src/components/auth/PasswordInput";
 import { Button, Input } from "../../src/components/ui";
 import { LOGIN_HERO } from "../../src/constants/images";
@@ -66,6 +68,7 @@ export default function LoginScreen() {
       if (!res.success) throw new Error(res.message);
       await saveTokens(res.data.accessToken, res.data.refreshToken);
       setUser(res.data.user);
+      void registerForPushNotifications();
       if (remember) {
         await AsyncStorage.setItem(REMEMBER_KEY, values.email);
         setRememberEmail(values.email);
@@ -143,6 +146,10 @@ export default function LoginScreen() {
 
           <View style={{ marginTop: spacing.xxl }}>
             <Button label="Sign In" onPress={handleSubmit(onLogin)} loading={loading} />
+          </View>
+
+          <View style={{ marginTop: spacing.lg }}>
+            <GoogleSignInButton />
           </View>
 
           <Link href="/(auth)/register" style={styles.link}>

@@ -82,6 +82,14 @@ export function isBusPartner(type: string): boolean {
   return type === "BUS_OWNER";
 }
 
+export function isBikePartner(type: string): boolean {
+  return type === "BIKE_RENTAL_OWNER";
+}
+
+export function isCarPartner(type: string): boolean {
+  return type === "CAR_RENTAL_OWNER";
+}
+
 export const VEHICLE_INVENTORY_TYPES = ["TAXI_RIDE", "BIKE_RENTAL", "CAR_RENTAL"] as const;
 
 /** Show only listings relevant to the partner's business type. */

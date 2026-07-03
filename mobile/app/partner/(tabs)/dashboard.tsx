@@ -122,7 +122,8 @@ export default function PartnerDashboardScreen() {
           {[
             { label: "Add Inventory", route: "/partner/(tabs)/inventory" },
             { label: "View Bookings", route: "/partner/(tabs)/bookings" },
-            { label: "Message Admin", route: "/partner/(tabs)/dashboard" },
+            { label: "Finance", route: "/partner/(tabs)/finance" },
+            { label: "AI Impressions", route: "/partner/ai-impressions" },
             { label: "View Reviews", route: "/partner/(tabs)/dashboard" },
           ].map((a) => (
             <Button

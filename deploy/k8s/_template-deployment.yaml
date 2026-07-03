@@ -1,0 +1,61 @@
+# Reference template describing the shared shape of every ExploreNEXT service
+# Deployment. The concrete per-service manifests (20-auth.yaml … 24-social.yaml)
+# follow this exact structure, differing only in name/image/port and any
+# service-specific env (e.g. MONGODB_URI for social, OPENWEATHER for trip).
+#
+# Key production properties baked in:
+#   - runs as non-root, read-only rootfs, drops all capabilities
+#   - liveness/readiness/startup probes on Spring Boot Actuator health groups
+#   - CPU/memory requests + limits
+#   - config from ConfigMap, secrets from Secret
+#   - rolling update with maxUnavailable=0 (blue/green-friendly)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: SERVICE-NAME
+  namespace: explorenext
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: SERVICE-NAME }
+  template:
+    metadata:
+      labels: { app: SERVICE-NAME }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "PORT"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: SERVICE-NAME
+          image: ghcr.io/OWNER/SERVICE-NAME:TAG
+          ports: [{ containerPort: PORT }]
+          envFrom:
+            - configMapRef: { name: explorenext-config }
+            - secretRef: { name: explorenext-secrets }
+          env:
+            - { name: DB_NAME, value: "explorenext_xxx" }
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          startupProbe:
+            httpGet: { path: /actuator/health/readiness, port: PORT }
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: PORT }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: PORT }
+            periodSeconds: 10

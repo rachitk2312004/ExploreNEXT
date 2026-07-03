@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: explorenext
+resources:
+  - 00-namespace-config.yaml
+  - 20-auth.yaml
+  - 21-place.yaml
+  - 22-trip.yaml
+  - 23-booking.yaml
+  - 24-social.yaml
+  - 30-ingress.yaml
+# Apply with:  kubectl apply -k deploy/k8s
+# Managed Postgres/Redis/Mongo are assumed (RDS/ElastiCache/Atlas). For an all-in-cluster
+# demo, add datastore manifests and point DB_HOST/REDIS_HOST/MONGODB_URI at them.

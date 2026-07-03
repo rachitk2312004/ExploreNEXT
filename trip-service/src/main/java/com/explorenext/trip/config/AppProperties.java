@@ -15,6 +15,7 @@ public class AppProperties {
     private JwtProperties jwt = new JwtProperties();
     private CloudinaryProperties cloudinary = new CloudinaryProperties();
     private String placeServiceBaseUrl = "http://localhost:8081";
+    private String bookingServiceBaseUrl = "http://localhost:8083";
     private String openWeatherApiKey = "";
     private String googleMapsApiKey = "";
     private BudgetProperties budget = new BudgetProperties();

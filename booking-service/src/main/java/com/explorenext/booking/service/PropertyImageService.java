@@ -33,6 +33,12 @@ public class PropertyImageService {
     public static final String OWNER_HOUSE = "HOUSE";
     public static final String OWNER_TAXI_OPERATOR = "TAXI_OPERATOR";
     public static final String OWNER_TAXI_VEHICLE = "TAXI_VEHICLE";
+    public static final String OWNER_BUS_OPERATOR = "BUS_OPERATOR";
+    public static final String OWNER_BUS = "BUS";
+    public static final String OWNER_BIKE_OPERATOR = "BIKE_OPERATOR";
+    public static final String OWNER_BIKE = "BIKE";
+    public static final String OWNER_CAR_OPERATOR = "CAR_OPERATOR";
+    public static final String OWNER_CAR = "CAR";
 
     private final AppProperties props;
     private final PropertyImageRepository imageRepository;

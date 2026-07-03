@@ -18,9 +18,28 @@ spring:
       port: ${REDIS_PORT:6379}
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/explorenext_social}
+      auto-index-creation: true
 
 server:
   port: ${SERVER_PORT:8084}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{correlationId:-}]"
 
 app:
   jwt:

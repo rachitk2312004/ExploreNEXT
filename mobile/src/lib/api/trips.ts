@@ -1,15 +1,9 @@
-import axios from "axios";
-import { getAccessToken } from "../api";
+import { createAuthenticatedClient } from "../api";
+import type { ApiResponse } from "./types";
 
 const TRIP_API = process.env.EXPO_PUBLIC_TRIP_API_URL ?? "http://localhost:8082";
 
-export const tripClient = axios.create({ baseURL: TRIP_API });
-
-tripClient.interceptors.request.use(async (config) => {
-  const token = await getAccessToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+export const tripClient = createAuthenticatedClient(TRIP_API);
 
 export type TripStatus = "DRAFT" | "PLANNED" | "ACTIVE" | "COMPLETED" | "CANCELLED";
 export type BudgetType = "LOW" | "MEDIUM" | "LUXURY";

@@ -1,0 +1,80 @@
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Prometheus target {{ $labels.instance }} ({{ $labels.service }}) has been unreachable for >1m."
+
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          /
+          sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "High 5xx rate on {{ $labels.service }}"
+          description: "5xx error ratio > 5% for 5m on {{ $labels.service }} (SLO burn)."
+
+  - name: latency
+    rules:
+      - alert: HighRequestLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(http_server_requests_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 latency > 1s on {{ $labels.service }}"
+          description: "95th percentile request latency above 1s for 10m."
+
+  - name: resources
+    rules:
+      - alert: JvmHeapPressure
+        expr: |
+          sum by (service) (jvm_memory_used_bytes{area="heap"})
+          /
+          sum by (service) (jvm_memory_max_bytes{area="heap"}) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "JVM heap > 90% on {{ $labels.service }}"
+          description: "Heap usage sustained above 90% — risk of GC thrash / OOM."
+
+      - alert: HikariPoolExhaustion
+        expr: hikaricp_connections_pending > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "DB connection pool saturated on {{ $labels.service }}"
+          description: "Threads are waiting for a Hikari connection for >5m."
+
+      - alert: HikariConnectionTimeouts
+        expr: increase(hikaricp_connections_timeout_total[5m]) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Hikari connection timeouts on {{ $labels.service }}"
+          description: "Connection acquisition timeouts observed in the last 5m."
+
+  - name: business
+    rules:
+      - alert: PaymentWebhookFailures
+        expr: increase(finance_webhook_failed_total[15m]) > 5
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Payment webhook failures on booking-service"
+          description: ">5 webhook processing failures in 15m — check DLQ / provider signatures."
+
+      - alert: ScheduledJobStalled
+        expr: increase(booking_hold_expiry_runs_total[30m]) == 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Booking hold-expiry scheduler stalled"
+          description: "No hold-expiry sweeps recorded in 30m — scheduler may be dead."

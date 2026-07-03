@@ -1,15 +1,5 @@
-import axios from "axios";
-import { getAccessToken } from "../api";
-
-const BOOKING_API = process.env.EXPO_PUBLIC_BOOKING_API_URL ?? "http://localhost:8083";
-
-export const bookingClient = axios.create({ baseURL: BOOKING_API });
-
-bookingClient.interceptors.request.use(async (config) => {
-  const token = await getAccessToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+export { bookingClient } from "./booking-client";
+import { bookingClient } from "./booking-client";
 
 export type PartnerType =
   | "HOTEL_OWNER"

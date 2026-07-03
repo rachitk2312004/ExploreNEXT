@@ -15,6 +15,9 @@ import { useAuth } from "../src/store/auth";
 import { getMe } from "../src/lib/api";
 import { isPartnerRole } from "../src/constants/partner";
 import { colors, spacing, typography } from "../src/theme";
+import { registerForPushNotifications } from "../src/services/push-notifications";
+import { useAppMode } from "../src/store/app-mode";
+import { cacheSet, CacheKeys } from "../src/lib/mmkv";
 
 export default function SplashScreen() {
   const insets = useSafeAreaInsets();
@@ -22,12 +25,15 @@ export default function SplashScreen() {
   const [bootstrapped, setBootstrapped] = useState(false);
 
   useEffect(() => {
+    useAppMode.getState().hydrate();
     (async () => {
       const token = await SecureStore.getItemAsync("accessToken");
       if (token) {
         try {
           const res = await getMe();
           setUser(res.data);
+          cacheSet(CacheKeys.profile, res.data);
+          void registerForPushNotifications();
           if (!res.data.profileCompleted) {
             router.replace("/profile/onboarding" as never);
             return;

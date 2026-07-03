@@ -16,6 +16,8 @@ import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import * as SplashScreen from "expo-splash-screen";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { ThemeProvider, useTheme } from "../theme";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "../lib/query-client";
 import { toastConfig } from "../config/toast";
 
 SplashScreen.preventAutoHideAsync();
@@ -53,14 +55,16 @@ function FontGate({ children }: { children: ReactNode }) {
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={styles.flex}>
-      <ThemeProvider>
-        <FontGate>
-          <BottomSheetModalProvider>
-            {children}
-            <Toast config={toastConfig} position="top" topOffset={56} />
-          </BottomSheetModalProvider>
-        </FontGate>
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <FontGate>
+            <BottomSheetModalProvider>
+              {children}
+              <Toast config={toastConfig} position="top" topOffset={56} />
+            </BottomSheetModalProvider>
+          </FontGate>
+        </ThemeProvider>
+      </QueryClientProvider>
     </GestureHandlerRootView>
   );
 }
