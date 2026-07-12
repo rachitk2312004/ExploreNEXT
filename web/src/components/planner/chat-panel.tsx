@@ -4,6 +4,7 @@ import { useState } from "react";
 import { chatPlanner } from "@/lib/api/planner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { toast } from "sonner";
 import { Send } from "lucide-react";
 
@@ -27,8 +28,8 @@ export function PlannerChatPanel({
       setReply(res.data?.reply ?? "Updated your plan.");
       setMessage("");
       onUpdated();
-    } catch {
-      toast.error("Chat failed");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Chat failed"));
     } finally {
       setLoading(false);
     }

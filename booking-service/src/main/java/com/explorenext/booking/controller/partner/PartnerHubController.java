@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -37,6 +38,7 @@ public class PartnerHubController {
     private final PartnerChatService chatService;
     private final PartnerPlaceSuggestionService placeSuggestionService;
     private final PartnerSettingsService settingsService;
+    private final PartnerCalendarService calendarService;
 
     private Partner partner() {
         return partnerAccess.requirePartner();
@@ -48,6 +50,16 @@ public class PartnerHubController {
     @Operation(summary = "Partner dashboard KPIs and recent activity")
     public ResponseEntity<ApiResponse<PartnerDashboardResponse>> dashboard() {
         return ResponseEntity.ok(ApiResponse.success("Dashboard", dashboardService.getDashboard(partner())));
+    }
+
+    @GetMapping("/calendar")
+    @Operation(summary = "Aggregated partner-owned schedule events for a date range (to exclusive)")
+    public ResponseEntity<ApiResponse<List<PartnerCalendarEventResponse>>> calendar(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+            java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+            java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success("Calendar", calendarService.events(partner(), from, to)));
     }
 
     // ── Listings ──────────────────────────────────────────────────────────────

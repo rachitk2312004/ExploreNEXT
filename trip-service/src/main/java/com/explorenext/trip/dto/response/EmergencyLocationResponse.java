@@ -17,6 +17,11 @@ public class EmergencyLocationResponse {
     private Double latitude;
     private Double longitude;
     private BigDecimal distanceKm;
+    /** Present only when the places provider returned a phone number. */
     private String phone;
     private String address;
+    /** GOOGLE_PLACES when from provider; never fabricated. */
+    private String source;
+    private String providerPlaceId;
+    private boolean phoneVerified;
 }

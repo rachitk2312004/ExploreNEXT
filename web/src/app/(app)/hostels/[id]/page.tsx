@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -18,6 +18,8 @@ import {
   type HostelDorm,
   type HostelPrivateRoom,
 } from "@/lib/api/hostels";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import type { PriceBreakdown } from "@/lib/api/hotels";
 import { BedDouble, MapPin, Star, Users } from "lucide-react";
 
@@ -64,6 +66,7 @@ function DormBooking({ dorm }: { dorm: HostelDorm }) {
   const [quote, setQuote] = useState<PriceBreakdown | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const getQuote = async () => {
     if (checkOut <= checkIn) {
@@ -95,7 +98,10 @@ function DormBooking({ dorm }: { dorm: HostelDorm }) {
     }
     setBooking(true);
     try {
-      await createHostelBooking({
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-hostel-dorm-${dorm.id}`);
+      }
+      const res = await createHostelBooking({
         bookingType: "BED",
         dormId: dorm.id,
         checkIn,
@@ -103,8 +109,16 @@ function DormBooking({ dorm }: { dorm: HostelDorm }) {
         beds,
         guestGender: gender,
         couponCode: coupon.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
-      toast.success("Booking created! Check your bookings for status.");
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: dorm.name });
+        toast.success("Payment successful — booking confirmed!");
+      } else {
+        toast.success("Booking created! Check your bookings for status.");
+      }
+      attemptKeyRef.current = null;
       setQuote(null);
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not complete booking"));
@@ -200,6 +214,7 @@ function PrivateRoomBooking({ room }: { room: HostelPrivateRoom }) {
   const [quote, setQuote] = useState<PriceBreakdown | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const getQuote = async () => {
     if (checkOut <= checkIn) {
@@ -232,7 +247,10 @@ function PrivateRoomBooking({ room }: { room: HostelPrivateRoom }) {
     }
     setBooking(true);
     try {
-      await createHostelBooking({
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-hostel-room-${room.id}`);
+      }
+      const res = await createHostelBooking({
         bookingType: "PRIVATE_ROOM",
         privateRoomId: room.id,
         checkIn,
@@ -240,8 +258,16 @@ function PrivateRoomBooking({ room }: { room: HostelPrivateRoom }) {
         rooms,
         guests,
         couponCode: coupon.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
-      toast.success("Booking created! Check your bookings for status.");
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: room.name });
+        toast.success("Payment successful — booking confirmed!");
+      } else {
+        toast.success("Booking created! Check your bookings for status.");
+      }
+      attemptKeyRef.current = null;
       setQuote(null);
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not complete booking"));

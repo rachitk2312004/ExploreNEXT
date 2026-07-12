@@ -17,6 +17,8 @@ import {
   type RideStatus,
   type TaxiBooking,
 } from "@/lib/api/taxis";
+import { getRefundQuote } from "@/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "@/lib/refund-status";
 import { cn } from "@/lib/utils";
 import { Car, Search } from "lucide-react";
 
@@ -48,6 +50,7 @@ export default function MyTaxiBookingsPage() {
   const [tab, setTab] = useState<Tab>("upcoming");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["my-taxi-bookings", page],
@@ -70,12 +73,38 @@ export default function MyTaxiBookingsPage() {
       );
   }, [rides, tab, search]);
 
-  const onCancel = async (id: string) => {
-    const reason = prompt("Cancellation reason (optional)") ?? undefined;
+  const onCancel = async (r: TaxiBooking) => {
+    if (cancellingIds.has(r.id)) return;
     try {
-      await cancelMyTaxiBooking(id, reason);
-      toast.success("Ride cancelled");
-      await refetch();
+      let confirmMsg = "Cancel this ride?";
+      try {
+        const quote = await getRefundQuote("TAXI", r.id);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          if (refundable <= 0) {
+            confirmMsg = `Cancel this ride?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`;
+          } else {
+            confirmMsg = `Cancel this ride?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+          }
+        }
+      } catch {
+        confirmMsg = "Cancel this ride? Refund follows the taxi policy and is confirmed by the payment provider.";
+      }
+      const reason = prompt("Cancellation reason (optional)") ?? undefined;
+      if (!confirm(confirmMsg)) return;
+      setCancellingIds((prev) => new Set(prev).add(r.id));
+      try {
+        const res = await cancelMyTaxiBooking(r.id, reason);
+        toast.success(cancelToastMessage(res.data ?? {}));
+        await refetch();
+      } finally {
+        setCancellingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(r.id);
+          return next;
+        });
+      }
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel"));
     }
@@ -137,14 +166,30 @@ export default function MyTaxiBookingsPage() {
                       {r.vehicleName && ` · ${r.vehicleName}`}
                     </p>
                   )}
+                  {r.refundStatus && (
+                    <p className="mt-2 text-xs text-text-secondary">
+                      Refund: {formatRefundStatus(r.refundStatus)}
+                      {r.refundAmount != null && Number(r.refundAmount) > 0
+                        ? ` · ${r.currency} ${r.refundAmount}`
+                        : ""}
+                      {isConfirmedRefund(r.refundStatus) ? " (confirmed)" : ""}
+                      {r.refundPolicyNote ? ` — ${r.refundPolicyNote}` : ""}
+                    </p>
+                  )}
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[r.status]}`}>
                   {RIDE_STATUS_LABEL[r.status]}
                 </span>
               </div>
               {["REQUESTED", "ACCEPTED", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(r.status) && (
-                <Button size="sm" variant="outline" className="mt-3" onClick={() => onCancel(r.id)}>
-                  Cancel ride
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  disabled={cancellingIds.has(r.id)}
+                  onClick={() => onCancel(r)}
+                >
+                  {cancellingIds.has(r.id) ? "Cancelling…" : "Cancel ride"}
                 </Button>
               )}
             </div>

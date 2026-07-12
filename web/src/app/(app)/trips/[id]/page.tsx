@@ -211,7 +211,7 @@ export default function TripDetailPage({ params }: { params: Promise<{ id: strin
           </aside>
         </div>
 
-        <TripActionBar tripId={id} />
+        <TripActionBar tripId={id} shareToken={trip.shareToken} />
         <Button className="mt-6" variant="ghost" size="sm" onClick={() => refetch()}>
           Refresh trip data
         </Button>

@@ -1,10 +1,11 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { CheckCircle2, Mail, MessageCircle, Download, Share2 } from "lucide-react";
+import { CheckCircle2, Share2 } from "lucide-react";
 import { formatInr } from "@/lib/trips/format";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { toast } from "sonner";
 
 export function BookingSuccessScreen({
   bookingId,
@@ -17,6 +18,21 @@ export function BookingSuccessScreen({
   amount: number;
   dates: string;
 }) {
+  const share = async () => {
+    const url = typeof window !== "undefined" ? `${window.location.origin}/bookings/history` : "";
+    const text = `ExploreNEXT booking ${bookingId.slice(0, 8).toUpperCase()}: ${title}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "ExploreNEXT booking", text, url });
+      } else {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        toast.success("Booking details copied");
+      }
+    } catch {
+      /* user cancelled */
+    }
+  };
+
   return (
     <div className="mx-auto max-w-lg px-4 py-16 text-center">
       <motion.div
@@ -34,20 +50,9 @@ export function BookingSuccessScreen({
         <p className="mt-4 font-semibold text-primary">{title}</p>
         <p className="text-sm text-text-secondary">{dates}</p>
         <p className="mt-2 font-mono-data text-xl font-semibold text-primary">{formatInr(amount)}</p>
-        <div className="mt-4 flex flex-wrap gap-2 text-xs text-success">
-          <span className="flex items-center gap-1 rounded-full bg-success/10 px-2 py-1">
-            <Mail className="h-3 w-3" /> Email sent
-          </span>
-          <span className="flex items-center gap-1 rounded-full bg-success/10 px-2 py-1">
-            <MessageCircle className="h-3 w-3" /> WhatsApp sent
-          </span>
-        </div>
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Button variant="outline" className="gap-2">
-          <Download className="h-4 w-4" /> Download
-        </Button>
-        <Button variant="outline" className="gap-2">
+        <Button variant="outline" className="gap-2" type="button" onClick={() => void share()}>
           <Share2 className="h-4 w-4" /> Share
         </Button>
         <Link href="/bookings/history">

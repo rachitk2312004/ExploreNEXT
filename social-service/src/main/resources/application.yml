@@ -48,6 +48,18 @@ app:
     cloud-name: ${CLOUDINARY_CLOUD_NAME:}
     api-key: ${CLOUDINARY_API_KEY:}
     api-secret: ${CLOUDINARY_API_SECRET:}
+  internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  notification-service-base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:8085}
+  notification-outbox:
+    poll-ms: ${NOTIFICATION_OUTBOX_POLL_MS:5000}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
+    batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:50}
+    lease-seconds: ${NOTIFICATION_OUTBOX_LEASE_SECONDS:60}
+    worker-id: ${NOTIFICATION_OUTBOX_WORKER_ID:}
+  auth-service:
+    base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:8080}
+    entitlement-check-enabled: ${AUTH_ENTITLEMENT_CHECK_ENABLED:true}
+    entitlement-cache-ttl-seconds: ${AUTH_ENTITLEMENT_CACHE_TTL_SECONDS:60}
   booking-service:
     base-url: ${BOOKING_SERVICE_URL:http://localhost:8083}
     eligibility-stub: ${BOOKING_ELIGIBILITY_STUB:false}

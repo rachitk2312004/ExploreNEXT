@@ -52,7 +52,8 @@ class AuthControllerIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.email").value("integration@example.com"));
+                .andExpect(jsonPath("$.data.email").value("integration@example.com"))
+                .andExpect(jsonPath("$.data.emailVerified").value(false));
     }
 
     @Test

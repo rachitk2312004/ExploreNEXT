@@ -28,7 +28,8 @@ public class RefundController {
     public ResponseEntity<ApiResponse<?>> quote(
             @RequestParam PlatformEntityType entityType,
             @RequestParam UUID bookingId) {
-        return ResponseEntity.ok(ApiResponse.success("Refund quote", refundService.preview(entityType, bookingId)));
+        return ResponseEntity.ok(ApiResponse.success("Refund quote",
+                refundService.preview(entityType, bookingId, SecurityUtils.currentUserId())));
     }
 
     @PostMapping

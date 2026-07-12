@@ -33,7 +33,7 @@ export default function PlannerTripsScreen() {
           onRefresh={refetch}
           refreshing={isRefetching}
           ListEmptyComponent={
-            <EmptyState title="No plans yet" subtitle="Start with the AI trip planner" icon="map-outline" />
+            <EmptyState title="No plans yet" subtitle="Start with the smart trip planner" icon="map-outline" />
           }
           renderItem={({ item }) => (
             <Pressable onPress={() => router.push(`/planner/results/${item.id}` as never)}>

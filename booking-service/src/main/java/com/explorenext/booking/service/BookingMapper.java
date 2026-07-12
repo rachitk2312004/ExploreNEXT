@@ -2,12 +2,16 @@ package com.explorenext.booking.service;
 
 import com.explorenext.booking.dto.response.*;
 import com.explorenext.booking.entity.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
+@RequiredArgsConstructor
 public class BookingMapper {
+
+    private final AuthInternalClient authInternalClient;
 
     public PartnerResponse toPartnerResponse(Partner p) {
         return PartnerResponse.builder()
@@ -125,6 +129,11 @@ public class BookingMapper {
                 .filter(i -> !i.isDeleted())
                 .map(this::toItem)
                 .toList();
+        AuthInternalClient.UserSummary summary = authInternalClient.getUserSummary(b.getUserId());
+        String guestName = summary != null && summary.fullName() != null && !summary.fullName().isBlank()
+                ? summary.fullName()
+                : "Traveler " + b.getUserId().toString().substring(0, 8);
+        String guestEmail = summary != null ? summary.email() : null;
         return BookingResponse.builder()
                 .id(b.getId())
                 .status(b.getStatus())
@@ -139,7 +148,8 @@ public class BookingMapper {
                 .checkedInAt(b.getCheckedInAt())
                 .checkedOutAt(b.getCheckedOutAt())
                 .guestUserId(b.getUserId())
-                .guestName("Traveler " + b.getUserId().toString().substring(0, 8))
+                .guestName(guestName)
+                .guestEmail(guestEmail)
                 .items(items)
                 .build();
     }

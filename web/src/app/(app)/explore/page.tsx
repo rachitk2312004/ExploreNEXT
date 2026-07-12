@@ -70,7 +70,7 @@ export default function ExplorePage() {
             transition={{ delay: 0.2 }}
             className="mx-auto mt-3 max-w-lg text-slate-300"
           >
-            Curated destinations, hidden gems, and mood-based exploration powered by AI
+            Curated destinations, hidden gems, and mood-based exploration
           </motion.p>
           <motion.div
             initial={{ opacity: 0, y: 16 }}

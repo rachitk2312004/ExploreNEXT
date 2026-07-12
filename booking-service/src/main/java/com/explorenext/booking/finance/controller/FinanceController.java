@@ -5,6 +5,7 @@ import com.explorenext.booking.dto.response.PageResponse;
 import com.explorenext.booking.finance.coupon.FinanceCouponService;
 import com.explorenext.booking.finance.dto.request.CreateOrderRequest;
 import com.explorenext.booking.finance.dto.request.InitiatePaymentRequest;
+import com.explorenext.booking.finance.dto.request.VerifyPaymentRequest;
 import com.explorenext.booking.finance.dto.response.CouponResponse;
 import com.explorenext.booking.finance.dto.response.FinanceDashboardResponse;
 import com.explorenext.booking.finance.dto.response.InvoiceResponse;
@@ -43,14 +44,16 @@ public class FinanceController {
     @PostMapping("/orders")
     @Operation(summary = "Create a finance order for a booking")
     public ResponseEntity<ApiResponse<OrderResponse>> createOrder(@Valid @RequestBody CreateOrderRequest req) {
+        UUID userId = SecurityUtils.currentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Order created",
-                orderService.createOrder(req.getEntityType(), req.getBookingId())));
+                orderService.createOrder(req.getEntityType(), req.getBookingId(), userId)));
     }
 
     @GetMapping("/orders/{id}")
     @Operation(summary = "Get an order by id")
     public ResponseEntity<ApiResponse<OrderResponse>> getOrder(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Order", orderService.getOrder(id)));
+        return ResponseEntity.ok(ApiResponse.success("Order",
+                orderService.getOrderForUser(id, SecurityUtils.currentUserId())));
     }
 
     @GetMapping("/orders/by-booking")
@@ -59,23 +62,48 @@ public class FinanceController {
             @RequestParam PlatformEntityType entityType,
             @RequestParam UUID bookingId) {
         return ResponseEntity.ok(ApiResponse.success("Order",
-                orderService.getByBooking(entityType, bookingId)));
+                orderService.getByBooking(entityType, bookingId, SecurityUtils.currentUserId())));
     }
 
     @PostMapping("/payments")
-    @Operation(summary = "Initiate payment for an order")
+    @Operation(summary = "Initiate payment for an order (provider selected server-side)")
     public ResponseEntity<ApiResponse<PaymentResponse>> initiatePayment(
             @Valid @RequestBody InitiatePaymentRequest req) {
         UUID userId = SecurityUtils.currentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment initiated",
-                paymentService.initiatePayment(req.getOrderId(), userId, req.getProvider(),
+                paymentService.initiatePayment(req.getOrderId(), userId, null,
                         req.getIdempotencyKey(), req.getPaymentMethod())));
+    }
+
+    @PostMapping("/payments/verify")
+    @Operation(summary = "Verify Razorpay Checkout success (signature + provider lookup). Never trust the client alone.")
+    public ResponseEntity<ApiResponse<PaymentResponse>> verifyPayment(
+            @Valid @RequestBody VerifyPaymentRequest req) {
+        UUID userId = SecurityUtils.currentUserId();
+        return ResponseEntity.ok(ApiResponse.success("Payment verified",
+                paymentService.verifyCheckout(req.getPaymentId(), userId,
+                        req.getRazorpayOrderId(), req.getRazorpayPaymentId(), req.getRazorpaySignature())));
+    }
+
+    @PostMapping("/payments/{id}/retry")
+    @Operation(summary = "Retry a failed or cancelled payment")
+    public ResponseEntity<ApiResponse<PaymentResponse>> retryPayment(@PathVariable UUID id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment retry initiated",
+                paymentService.retryPayment(id, SecurityUtils.currentUserId())));
+    }
+
+    @PostMapping("/payments/{id}/cancel")
+    @Operation(summary = "Mark a pending payment as cancelled (e.g. user closed Checkout)")
+    public ResponseEntity<ApiResponse<PaymentResponse>> cancelPayment(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Payment cancelled",
+                paymentService.cancelPayment(id, SecurityUtils.currentUserId())));
     }
 
     @GetMapping("/payments/{id}")
     @Operation(summary = "Get a payment by id")
     public ResponseEntity<ApiResponse<PaymentResponse>> getPayment(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Payment", paymentService.getPayment(id)));
+        return ResponseEntity.ok(ApiResponse.success("Payment",
+                paymentService.getPaymentForUser(id, SecurityUtils.currentUserId())));
     }
 
     @GetMapping("/payments/mine")
@@ -99,13 +127,14 @@ public class FinanceController {
     @GetMapping("/invoices/{id}")
     @Operation(summary = "Get an invoice by id")
     public ResponseEntity<ApiResponse<InvoiceResponse>> getInvoice(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Invoice", invoiceService.getInvoice(id)));
+        return ResponseEntity.ok(ApiResponse.success("Invoice",
+                invoiceService.getInvoiceForUser(id, SecurityUtils.currentUserId())));
     }
 
     @GetMapping(value = "/invoices/{id}/download", produces = MediaType.TEXT_HTML_VALUE)
     @Operation(summary = "Download invoice as HTML")
     public ResponseEntity<String> downloadInvoice(@PathVariable UUID id) {
-        return ResponseEntity.ok(invoiceService.downloadPdf(id));
+        return ResponseEntity.ok(invoiceService.downloadPdfForUser(id, SecurityUtils.currentUserId()));
     }
 
     @GetMapping("/coupons/validate")

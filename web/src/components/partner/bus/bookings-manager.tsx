@@ -74,7 +74,14 @@ export function BookingsManager({ operatorId }: Props) {
                   <p className="mt-1 text-xs text-text-muted">
                     Seats: {(b.seats ?? []).map((s) => s.seatNumber).join(", ")}
                     {b.guestName && ` · ${b.guestName}`}
-                    {b.guestPhone && ` · ${b.guestPhone}`}
+                    {b.guestPhone ? (
+                      <>
+                        {" · "}
+                        <a href={`tel:${b.guestPhone}`} className="text-accent underline-offset-2 hover:underline">
+                          {b.guestPhone}
+                        </a>
+                      </>
+                    ) : null}
                   </p>
                   {b.boardingPoint && (
                     <p className="mt-1 text-xs text-text-secondary">Board: {b.boardingPoint}{b.droppingPoint && ` · Drop: ${b.droppingPoint}`}</p>

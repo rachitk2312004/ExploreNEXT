@@ -69,7 +69,7 @@ function RegisterForm() {
     <GlassPanel className="max-h-[90vh] overflow-y-auto">
       <p className="font-mono-data text-xs uppercase tracking-[0.2em] text-orange-400">Join the journey</p>
       <h1 className="mt-2 font-display text-3xl font-semibold text-white">Create your account</h1>
-      <p className="mt-2 text-sm text-text-secondary">Start exploring with AI-powered travel planning</p>
+      <p className="mt-2 text-sm text-text-secondary">Start exploring with smart travel planning</p>
       <div className="mt-6">
         <GoogleButton />
       </div>

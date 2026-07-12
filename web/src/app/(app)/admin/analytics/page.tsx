@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/auth-store";
 import { getAdminAnalytics } from "@/lib/api/social";
-import { demoActivityFeed } from "@/lib/admin/demo-data";
 import {
   AdminKpiCard,
   DualLineChart,
@@ -81,56 +80,46 @@ export default function AdminAnalyticsPage() {
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AdminKpiCard emoji="👥" label="Total users" value={String(m.totalUsers ?? "1,240")} trend="↑ 8% this month" trendUp />
-            <AdminKpiCard emoji="💳" label="Active subscriptions" value={String(m.activeSubscriptions ?? live.premiumUsers ?? 186)} trend="↑ 3% this month" trendUp />
-            <AdminKpiCard emoji="🗺️" label="Trips planned" value={String(m.tripsPlanned ?? 542)} trend="↑ 12% this month" trendUp />
-            <AdminKpiCard emoji="💰" label="Revenue MTD" value={formatInr(Number(m.totalRevenue ?? 2840000))} trend="↑ 15% vs last month" trendUp />
+            <AdminKpiCard emoji="👥" label="Total users" value={m.totalUsers != null ? String(m.totalUsers) : "—"} />
+            <AdminKpiCard emoji="💳" label="Active subscriptions" value={m.activeSubscriptions != null ? String(m.activeSubscriptions) : (live.premiumUsers != null ? String(live.premiumUsers) : "—")} />
+            <AdminKpiCard emoji="🗺️" label="Trips planned" value={m.tripsPlanned != null ? String(m.tripsPlanned) : "—"} />
+            <AdminKpiCard emoji="💰" label="Revenue MTD" value={m.totalRevenue != null ? formatInr(Number(m.totalRevenue)) : "—"} />
           </div>
 
           <div className="mt-8 grid gap-6 lg:grid-cols-1">
             <DualLineChart
-              labels={["W1", "W2", "W3", "W4"]}
-              users={[120, 145, 160, 190]}
-              revenue={[40, 52, 48, 65]}
+              labels={[]}
+              users={[]}
+              revenue={[]}
             />
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <CategoryBarChart
-              data={[
-                { label: "Stays", value: 420 },
-                { label: "Transport", value: 280 },
-                { label: "Activities", value: 190 },
-              ]}
+            <CategoryBarChart data={[]} />
+            <SubscriptionPieChart
+              premium={Number(m.activeSubscriptions ?? live.premiumUsers ?? 0)}
+              free={Math.max(0, Number(m.totalUsers ?? 0) - Number(m.activeSubscriptions ?? live.premiumUsers ?? 0))}
             />
-            <SubscriptionPieChart premium={186} free={Number(m.totalUsers ?? 1240) - 186} />
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-3">
-            <DestinationsBarChart />
+            <DestinationsBarChart data={[]} />
             <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6">
               <h3 className="font-display text-base font-bold text-white">Recent Activity</h3>
-              <ul className="mt-4 space-y-3">
-                {demoActivityFeed().map((a) => (
-                  <li key={a.id} className="border-b border-white/6 pb-3 text-sm last:border-0">
-                    <p className="text-white/80">{a.message}</p>
-                    <p className="mt-0.5 text-xs text-white/30">{a.time}</p>
-                  </li>
-                ))}
-              </ul>
+              <p className="mt-4 text-sm text-white/40">Activity feed unavailable.</p>
             </div>
             <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6">
               <h3 className="font-display text-base font-bold text-white">Action Required</h3>
               <ul className="mt-4 space-y-2 text-sm">
                 <li className="flex items-center gap-2 rounded-xl border border-amber-500/15 bg-amber-500/8 px-3 py-2.5 text-amber-300">
                   <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  {live.pendingReviews ?? 3} reviews awaiting approval
+                  {live.pendingReviews != null ? `${live.pendingReviews} reviews awaiting approval` : "Review queue unavailable"}
                 </li>
                 <li className="flex items-center gap-2 rounded-xl border border-red-500/15 bg-red-500/8 px-3 py-2.5 text-red-300">
                   <span className="h-2 w-2 rounded-full bg-red-400" />
-                  {live.openReports ?? 2} flagged posts to review
+                  {live.openReports != null ? `${live.openReports} flagged posts to review` : "Reports queue unavailable"}
                 </li>
                 <li className="flex items-center gap-2 rounded-xl border border-[#D4A853]/15 bg-[#D4A853]/8 px-3 py-2.5 text-[#D4A853]">
                   <span className="h-2 w-2 rounded-full bg-[#D4A853]" />
-                  4 partner applications pending
+                  Partner applications: check Partners tab
                 </li>
               </ul>
               <button

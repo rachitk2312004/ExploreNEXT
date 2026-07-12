@@ -5,6 +5,8 @@ import com.explorenext.auth.dto.request.UpdateProfileRequest;
 import com.explorenext.auth.dto.response.ApiResponse;
 import com.explorenext.auth.dto.response.UserResponse;
 import com.explorenext.auth.enums.DocumentType;
+import com.explorenext.auth.exception.AuthException;
+import com.explorenext.auth.exception.ErrorCode;
 import com.explorenext.auth.security.SecurityUtils;
 import com.explorenext.auth.service.ProfileService;
 import com.explorenext.auth.service.SubscriptionService;
@@ -12,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,9 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -73,10 +73,11 @@ public class UserController {
     }
 
     @PostMapping("/subscription/upgrade")
-    @Operation(summary = "Upgrade to premium (payment gateway integration pending)")
+    @Operation(summary = "Deprecated — use POST /api/v1/users/subscription/checkout")
     public ResponseEntity<ApiResponse<UserResponse>> upgradeSubscription() {
-        Instant expiry = Instant.now().plus(365, ChronoUnit.DAYS);
-        UserResponse user = subscriptionService.upgradeToPremium(SecurityUtils.getCurrentUserId(), expiry);
-        return ResponseEntity.ok(ApiResponse.success("Upgraded to premium", user));
+        throw new AuthException(
+                "Direct upgrade is disabled. Complete payment via POST /api/v1/users/subscription/checkout",
+                ErrorCode.PAYMENT_ERROR,
+                HttpStatus.GONE);
     }
 }

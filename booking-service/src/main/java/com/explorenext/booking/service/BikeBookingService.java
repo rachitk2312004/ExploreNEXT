@@ -5,11 +5,17 @@ import com.explorenext.booking.dto.response.*;
 import com.explorenext.booking.entity.*;
 import com.explorenext.booking.enums.BikeBookingStatus;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.finance.checkout.BookingCheckoutService;
+import com.explorenext.booking.idempotency.BookingIdempotencyService;
+import com.explorenext.booking.platform.dto.CancellationResult;
+import com.explorenext.booking.platform.enums.PlatformEntityType;
+import com.explorenext.booking.platform.service.CancellationRefundService;
 import com.explorenext.booking.repository.BikeBookingRepository;
 import com.explorenext.booking.security.SecurityUtils;
 import com.explorenext.booking.transport.fare.FareBreakdownResponse;
 import com.explorenext.booking.transport.rental.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +35,9 @@ public class BikeBookingService {
     private final BikeMapper mapper;
     private final RentalAvailability availability;
     private final RentalFareBuilder fareBuilder;
+    private final BookingCheckoutService bookingCheckoutService;
+    private final BookingIdempotencyService bookingIdempotencyService;
+    private final ObjectProvider<CancellationRefundService> cancellationRefundService;
 
     public BikeFareQuoteResponse quote(BikeFareQuoteRequest req) {
         Bike bike = fleetService.requireRentableBike(req.getBikeId());
@@ -38,6 +47,16 @@ public class BikeBookingService {
     @Transactional
     public BikeBookingResponse book(BikeBookingRequest req) {
         UUID userId = SecurityUtils.currentUserId();
+        String idempotencyKey = bookingIdempotencyService.requireKey(req.getIdempotencyKey());
+        String fingerprint = BookingIdempotencyService.fingerprint(
+                req.getBikeId(), req.getRentalType(), req.getPickupAt(), req.getReturnAt(),
+                req.getPickupLocation(), req.getReturnLocation(), req.getCouponCode());
+        var replayId = bookingIdempotencyService.findReplayBookingId(
+                userId, BookingIdempotencyService.OP_BIKE_CREATE, idempotencyKey, fingerprint);
+        if (replayId.isPresent()) {
+            return responseWithCheckout(replayId.get(), userId);
+        }
+
         Bike bike = fleetService.requireRentableBike(req.getBikeId());
         RentalPeriod period = new RentalPeriod(req.getPickupAt(), req.getReturnAt());
         assertAvailable(bike, period, null);
@@ -48,7 +67,7 @@ public class BikeBookingService {
 
         BikeBooking booking = BikeBooking.builder()
                 .userId(userId).bike(bike).operator(bike.getOperator()).partnerId(bike.getOperator().getPartner().getId())
-                .rentalType(req.getRentalType()).status(BikeBookingStatus.CONFIRMED)
+                .rentalType(req.getRentalType()).status(BikeBookingStatus.REQUESTED)
                 .pickupLocation(req.getPickupLocation()).returnLocation(req.getReturnLocation())
                 .pickupAt(req.getPickupAt()).returnAt(req.getReturnAt())
                 .currency(f.getCurrency())
@@ -59,9 +78,33 @@ public class BikeBookingService {
                 .depositAmount(rental.deposit().getComputedAmount())
                 .totalAmount(f.getTotal().add(rental.deposit().getComputedAmount()))
                 .guestName(req.getGuestName()).guestPhone(req.getGuestPhone()).notes(req.getNotes())
-                .confirmedAt(Instant.now())
+                .confirmedAt(null)
                 .build();
-        return mapper.toBooking(bookingRepository.save(booking));
+        booking = bookingRepository.save(booking);
+
+        UUID winnerId = bookingIdempotencyService.recordOrReplay(
+                userId, BookingIdempotencyService.OP_BIKE_CREATE, idempotencyKey,
+                fingerprint, PlatformEntityType.BIKE, booking.getId());
+        if (!winnerId.equals(booking.getId())) {
+            booking.setDeleted(true);
+            booking.setDeletedAt(Instant.now());
+            bookingRepository.save(booking);
+            return responseWithCheckout(winnerId, userId);
+        }
+
+        var checkout = bookingCheckoutService.startCheckout(PlatformEntityType.BIKE, booking.getId(), userId);
+        booking = bookingRepository.findByIdAndDeletedFalse(booking.getId()).orElse(booking);
+        return mapper.toBooking(booking).toBuilder().checkout(checkout).build();
+    }
+
+    private BikeBookingResponse responseWithCheckout(UUID bookingId, UUID userId) {
+        BikeBooking booking = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!booking.getUserId().equals(userId)) {
+            throw new BookingException("Not authorized for this booking", HttpStatus.FORBIDDEN);
+        }
+        var checkout = bookingCheckoutService.startCheckout(PlatformEntityType.BIKE, bookingId, userId);
+        return mapper.toBooking(booking).toBuilder().checkout(checkout).build();
     }
 
     public PageResponse<BikeBookingResponse> myBookings(int page, int size) {
@@ -73,16 +116,45 @@ public class BikeBookingService {
     @Transactional
     public BikeBookingResponse cancel(UUID bookingId, String reason) {
         UUID userId = SecurityUtils.currentUserId();
-        BikeBooking b = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
+        BikeBooking existing = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
                 .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
-        if (!b.getStatus().occupiesBike())
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsGuest(PlatformEntityType.BIKE, bookingId, userId, reason);
+        BikeBooking b = bookingRepository.findById(bookingId).filter(x -> !x.isDeleted()).orElse(existing);
+        return withRefund(mapper.toBooking(b), result);
+    }
+
+    @Transactional
+    public boolean cancelInventoryOnly(UUID bookingId, String reason) {
+        BikeBooking b = bookingRepository.findById(bookingId)
+                .filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == BikeBookingStatus.CANCELLED || b.getStatus() == BikeBookingStatus.REFUNDED) {
+            return false;
+        }
+        if (!b.getStatus().occupiesBike()) {
             throw new BookingException("Cannot cancel", HttpStatus.BAD_REQUEST);
-        if (b.getPickupAt().isBefore(Instant.now()))
+        }
+        if (b.getPickupAt().isBefore(Instant.now())) {
             throw new BookingException("Cannot cancel after pickup time", HttpStatus.BAD_REQUEST);
+        }
         b.setStatus(BikeBookingStatus.CANCELLED);
         b.setCancelledAt(Instant.now());
         b.setCancellationReason(reason);
-        return mapper.toBooking(bookingRepository.save(b));
+        bookingRepository.save(b);
+        return true;
+    }
+
+    @Transactional
+    public void markRefunded(UUID bookingId) {
+        BikeBooking b = bookingRepository.findById(bookingId)
+                .filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == BikeBookingStatus.REFUNDED) {
+            return;
+        }
+        b.setStatus(BikeBookingStatus.REFUNDED);
+        bookingRepository.save(b);
     }
 
     @Transactional
@@ -163,5 +235,17 @@ public class BikeBookingService {
         var conflicts = bookingRepository.findConflicts(bike.getId(), period.pickupAt(), period.returnAt(), active, excludeId);
         if (!conflicts.isEmpty())
             throw new BookingException("Bike is not available for the selected period", HttpStatus.CONFLICT);
+    }
+
+    private BikeBookingResponse withRefund(BikeBookingResponse response, CancellationResult result) {
+        if (result == null) {
+            return response;
+        }
+        return response.toBuilder()
+                .refundId(result.getRefundId())
+                .refundStatus(result.getRefundStatus() != null ? result.getRefundStatus().name() : null)
+                .refundAmount(result.getRefundAmount())
+                .refundPolicyNote(result.getPolicyNote())
+                .build();
     }
 }

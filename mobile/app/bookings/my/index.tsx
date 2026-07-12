@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useOfflineQuery } from "../../../src/hooks/use-offline-query";
-import { listMyBookings } from "../../../src/lib/api/verticals";
-import { listMyHotelBookings } from "../../../src/lib/api/hotels";
+import {
+  cancelVerticalBooking,
+  listMyBookings,
+  type VerticalPath,
+} from "../../../src/lib/api/verticals";
+import { cancelMyHotelBooking, listMyHotelBookings } from "../../../src/lib/api/hotels";
+import { getRefundQuote, type PlatformEntityType } from "../../../src/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "../../../src/lib/refund-status";
 import { CacheKeys } from "../../../src/lib/mmkv";
 import { formatInr } from "../../../src/lib/trips/format";
 import { Card, EmptyState, ScreenHeader, Skeleton, StatusBadge, type BadgeStatus } from "../../../src/components/ui";
@@ -22,15 +28,41 @@ const VERTICALS = [
 
 type VerticalKey = (typeof VERTICALS)[number]["key"];
 
+const ENTITY_TYPE: Record<VerticalKey, PlatformEntityType> = {
+  hotels: "HOTEL",
+  hostels: "HOSTEL",
+  houses: "HOUSE",
+  taxis: "TAXI",
+  buses: "BUS",
+  bikes: "BIKE",
+  cars: "CAR",
+};
+
 function mapStatus(status: string): BadgeStatus {
   const s = status.toUpperCase();
   if (s.includes("CONFIRM") || s.includes("APPROV")) return "approved";
-  if (s.includes("CANCEL") || s.includes("REJECT")) return "rejected";
+  if (s.includes("CANCEL") || s.includes("REJECT") || s.includes("EXPIR")) return "rejected";
   return "pending";
+}
+
+function canCancel(status: string, vertical: VerticalKey): boolean {
+  const s = status.toUpperCase();
+  if (vertical === "taxis") {
+    return (
+      s === "PENDING" ||
+      s === "CONFIRMED" ||
+      s === "REQUESTED" ||
+      s === "ACCEPTED" ||
+      s === "DRIVER_ASSIGNED" ||
+      s === "DRIVER_ARRIVING"
+    );
+  }
+  return s === "PENDING" || s === "CONFIRMED" || s === "REQUESTED" || s === "ACCEPTED";
 }
 
 export default function MyTypedBookingsScreen() {
   const [vertical, setVertical] = useState<VerticalKey>("hotels");
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, refetch, isRefetching } = useOfflineQuery({
     queryKey: ["my-bookings", vertical],
@@ -39,12 +71,64 @@ export default function MyTypedBookingsScreen() {
       const res =
         vertical === "hotels"
           ? await listMyHotelBookings()
-          : await listMyBookings(vertical);
+          : await listMyBookings(vertical as VerticalPath);
       return res.data.content ?? [];
     },
   });
 
   const bookings = data ?? [];
+
+  const performCancel = async (bookingId: string) => {
+    if (cancellingIds.has(bookingId)) return;
+    setCancellingIds((prev) => new Set(prev).add(bookingId));
+    try {
+      const res =
+        vertical === "hotels"
+          ? await cancelMyHotelBooking(bookingId, "Cancelled by guest")
+          : await cancelVerticalBooking(vertical as VerticalPath, bookingId, "Cancelled by guest");
+      Alert.alert("Cancelled", cancelToastMessage(res.data ?? {}));
+      await refetch();
+    } catch {
+      Alert.alert("Cancel failed", "Could not cancel this booking.");
+    } finally {
+      setCancellingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(bookingId);
+        return next;
+      });
+    }
+  };
+
+  const onCancel = (bookingId: string) => {
+    if (cancellingIds.has(bookingId)) return;
+    void (async () => {
+      let confirmMsg = "Cancel this booking?";
+      try {
+        const quote = await getRefundQuote(ENTITY_TYPE[vertical], bookingId);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          confirmMsg =
+            refundable <= 0
+              ? `Cancel this booking?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`
+              : `Cancel this booking?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+        }
+      } catch {
+        confirmMsg =
+          "Cancel this booking? Refund follows the booking policy and is confirmed by the payment provider.";
+      }
+      Alert.alert("Cancel booking", confirmMsg.trim(), [
+        { text: "Keep", style: "cancel" },
+        {
+          text: "Cancel booking",
+          style: "destructive",
+          onPress: () => {
+            void performCancel(bookingId);
+          },
+        },
+      ]);
+    })();
+  };
 
   return (
     <View style={styles.root}>
@@ -69,7 +153,7 @@ export default function MyTypedBookingsScreen() {
       ) : (
         <FlashList
           data={bookings}
-          keyExtractor={(b, i) => String((b as Record<string, unknown>).id ?? i)}
+          keyExtractor={(b, i) => String((b as { id?: string }).id ?? i)}
           contentContainerStyle={styles.list}
           onRefresh={refetch}
           refreshing={isRefetching}
@@ -77,12 +161,21 @@ export default function MyTypedBookingsScreen() {
             <EmptyState title="No bookings" subtitle={`No ${vertical} bookings yet`} icon="calendar-outline" />
           }
           renderItem={({ item }) => {
-            const row = item as Record<string, unknown>;
+            const row = item as unknown as Record<string, unknown>;
+            const id = String(row.id ?? "");
             const status = String(row.status ?? "PENDING");
-            const amount = typeof row.totalAmount === "number" ? row.totalAmount : Number(row.amount ?? 0);
-            const checkIn = String(row.checkIn ?? row.startDate ?? "");
-            const checkOut = String(row.checkOut ?? row.endDate ?? "");
-            const name = String(row.listingName ?? row.hotelName ?? row.name ?? "Booking");
+            const amount =
+              typeof row.totalAmount === "number" ? row.totalAmount : Number(row.amount ?? 0);
+            const checkIn = String(row.checkIn ?? row.startDate ?? row.pickupAt ?? "");
+            const checkOut = String(row.checkOut ?? row.endDate ?? row.returnAt ?? "");
+            const name = String(
+              row.listingName ?? row.hotelName ?? row.houseName ?? row.name ?? "Booking"
+            );
+            const refundStatus =
+              typeof row.refundStatus === "string" ? row.refundStatus : undefined;
+            const refundAmount = row.refundAmount as number | string | undefined;
+            const currency = typeof row.currency === "string" ? row.currency : "INR";
+            const busy = cancellingIds.has(id);
             return (
               <Card style={styles.card}>
                 <StatusBadge status={mapStatus(status)} label={status} />
@@ -93,6 +186,24 @@ export default function MyTypedBookingsScreen() {
                     {checkIn.slice(0, 10)}
                     {checkOut ? ` → ${checkOut.slice(0, 10)}` : ""}
                   </Text>
+                ) : null}
+                {refundStatus ? (
+                  <Text style={styles.refund}>
+                    Refund: {formatRefundStatus(refundStatus)}
+                    {refundAmount != null && Number(refundAmount) > 0
+                      ? ` · ${currency} ${refundAmount}`
+                      : ""}
+                    {isConfirmedRefund(refundStatus) ? " (confirmed)" : ""}
+                  </Text>
+                ) : null}
+                {id && canCancel(status, vertical) ? (
+                  <Pressable
+                    onPress={() => onCancel(id)}
+                    style={[styles.cancelBtn, busy && styles.cancelBtnDisabled]}
+                    disabled={busy}
+                  >
+                    <Text style={styles.cancelLabel}>{busy ? "Cancelling…" : "Cancel"}</Text>
+                  </Pressable>
                 ) : null}
               </Card>
             );
@@ -127,4 +238,8 @@ const styles = StyleSheet.create({
   name: { ...typography.bodyM, fontWeight: "600", color: colors.textPrimary, marginTop: spacing.sm },
   amount: { ...typography.monoM, color: colors.textPrimary, marginTop: spacing.xs },
   dates: { ...typography.bodyS, color: colors.textSecondary, marginTop: spacing.xs },
+  refund: { ...typography.bodyS, color: colors.textSecondary, marginTop: spacing.xs },
+  cancelBtn: { marginTop: spacing.md, alignSelf: "flex-start" },
+  cancelBtnDisabled: { opacity: 0.5 },
+  cancelLabel: { ...typography.labelS, color: colors.danger },
 });

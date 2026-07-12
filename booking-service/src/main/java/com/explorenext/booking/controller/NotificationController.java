@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Historical local notification inbox. New notifications are written to notification-service
+ * via the transactional outbox and will not appear here.
+ */
 @RestController
 @RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor

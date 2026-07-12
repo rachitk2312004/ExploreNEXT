@@ -56,4 +56,13 @@ public interface HostelBookingRepository extends JpaRepository<HostelBooking, UU
     long countByHostelIdAndStatusAndDeletedFalse(UUID hostelId, HotelBookingStatus status);
 
     long countByHostelIdAndDeletedFalse(UUID hostelId);
+
+    @Query("""
+            SELECT b FROM HostelBooking b
+            WHERE b.deleted = false AND b.partnerId = :partnerId
+              AND b.checkIn < :to AND b.checkOut > :from
+            """)
+    List<HostelBooking> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                               @Param("from") LocalDate from,
+                                               @Param("to") LocalDate to);
 }

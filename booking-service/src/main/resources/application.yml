@@ -56,6 +56,54 @@ app:
     lock-key-prefix: "booking:lock:"
   internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
   auth-service-base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:8080}
+  notification-service-base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:8085}
+  notification-outbox:
+    poll-ms: ${NOTIFICATION_OUTBOX_POLL_MS:5000}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
+    retention-days: ${NOTIFICATION_OUTBOX_RETENTION_DAYS:7}
+    lease-seconds: ${NOTIFICATION_OUTBOX_LEASE_SECONDS:60}
+    worker-id: ${NOTIFICATION_OUTBOX_WORKER_ID:}
+  auth-service:
+    entitlement-check-enabled: ${AUTH_ENTITLEMENT_CHECK_ENABLED:true}
+    entitlement-cache-ttl-seconds: ${AUTH_ENTITLEMENT_CACHE_TTL_SECONDS:60}
+  payment:
+    provider: ${PAYMENT_PROVIDER:RAZORPAY}
+    checkout-timeout-minutes: ${PAYMENT_CHECKOUT_TIMEOUT_MINUTES:15}
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    payout:
+      # MOCK (local/test only) | DISABLED (production until RazorpayX is ready) | RAZORPAYX (not production-ready)
+      provider: ${PAYOUT_PROVIDER:MOCK}
+  refund:
+    full-refund-days-before: ${REFUND_FULL_DAYS_BEFORE:7}
+    partial-refund-days-before: ${REFUND_PARTIAL_DAYS_BEFORE:2}
+    partial-refund-percent: ${REFUND_PARTIAL_PERCENT:50}
+    reconciliation-enabled: ${REFUND_RECONCILIATION_ENABLED:true}
+    reconciliation-cron: ${REFUND_RECONCILIATION_CRON:0 */15 * * * *}
+    reconciliation-stale-minutes: ${REFUND_RECONCILIATION_STALE_MINUTES:15}
+    partner-full-compensation: ${REFUND_PARTNER_FULL_COMPENSATION:true}
+    taxi:
+      unit: MINUTES
+      full-refund-before: ${REFUND_TAXI_FULL_MINUTES:60}
+      partial-refund-before: ${REFUND_TAXI_PARTIAL_MINUTES:15}
+      partial-refund-percent: ${REFUND_TAXI_PARTIAL_PERCENT:50}
+    bus:
+      unit: HOURS
+      full-refund-before: ${REFUND_BUS_FULL_HOURS:24}
+      partial-refund-before: ${REFUND_BUS_PARTIAL_HOURS:6}
+      partial-refund-percent: ${REFUND_BUS_PARTIAL_PERCENT:50}
+    bike:
+      unit: HOURS
+      full-refund-before: ${REFUND_BIKE_FULL_HOURS:24}
+      partial-refund-before: ${REFUND_BIKE_PARTIAL_HOURS:6}
+      partial-refund-percent: ${REFUND_BIKE_PARTIAL_PERCENT:50}
+    car:
+      unit: HOURS
+      full-refund-before: ${REFUND_CAR_FULL_HOURS:24}
+      partial-refund-before: ${REFUND_CAR_PARTIAL_HOURS:6}
+      partial-refund-percent: ${REFUND_CAR_PARTIAL_PERCENT:50}
   upload:
     max-file-size-bytes: ${UPLOAD_MAX_BYTES:10485760}
     max-media-per-inventory: ${UPLOAD_MAX_MEDIA:20}

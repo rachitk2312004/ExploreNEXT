@@ -77,11 +77,7 @@ export default function LoginScreen() {
         setRememberEmail(null);
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if (!res.data.user.profileCompleted) {
-        router.replace("/profile/onboarding" as never);
-      } else if (isPartnerRole(res.data.user.roles)) {
-        // PARTNER users land on /partner which checks onboarding status and redirects
-        // to /partner/onboard (not yet started) or /partner/(tabs)/dashboard (approved)
+      if (isPartnerRole(res.data.user.roles)) {
         router.replace("/partner" as never);
       } else {
         router.replace("/(app)/explore");

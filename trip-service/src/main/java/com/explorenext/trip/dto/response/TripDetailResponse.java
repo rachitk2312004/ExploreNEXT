@@ -43,6 +43,9 @@ public class TripDetailResponse {
     private ItineraryResponse itinerary;
     private List<WeatherResponse> weather;
 
+    /** Opaque token for {@code GET /api/v1/trips/shared/{token}} (owner-facing only). */
+    private String shareToken;
+
     @Data
     @Builder
     @NoArgsConstructor

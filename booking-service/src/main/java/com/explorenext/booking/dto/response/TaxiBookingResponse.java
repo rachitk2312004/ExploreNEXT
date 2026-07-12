@@ -3,6 +3,7 @@ package com.explorenext.booking.dto.response;
 import com.explorenext.booking.enums.RideServiceType;
 import com.explorenext.booking.enums.RideStatus;
 import com.explorenext.booking.enums.VehicleCategory;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
 import com.explorenext.booking.transport.fare.FareBreakdownResponse;
 import lombok.*;
 
@@ -11,7 +12,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class TaxiBookingResponse {
@@ -60,4 +61,9 @@ public class TaxiBookingResponse {
     private Instant cancelledAt;
     private String cancellationReason;
     private Instant createdAt;
+    private PaymentCheckoutDetails checkout;
+    private UUID refundId;
+    private String refundStatus;
+    private BigDecimal refundAmount;
+    private String refundPolicyNote;
 }

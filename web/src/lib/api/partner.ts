@@ -228,6 +228,30 @@ export async function getPartnerChats() {
   return data;
 }
 
+export async function getPartnerCalendar(from: string, to: string) {
+  const { data } = await bookingApi.get<ApiResponse<PartnerCalendarEvent[]>>("/api/v1/partner/calendar", {
+    params: { from, to },
+  });
+  return data;
+}
+
+export interface PartnerCalendarEvent {
+  id: string;
+  vertical: string;
+  title: string;
+  status: string;
+  allDay: boolean;
+  startDate?: string;
+  endDate?: string;
+  startAt?: string;
+  endAt?: string;
+  bookingId?: string;
+  tripId?: string;
+  resourceId?: string;
+  resourceName?: string;
+  href?: string;
+}
+
 export async function getOrCreatePartnerAdminChat() {
   const { data } = await bookingApi.post<ApiResponse<{ id: string; title: string }>>("/api/v1/partner/chats/admin");
   return data;

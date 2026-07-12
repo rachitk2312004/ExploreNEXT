@@ -23,10 +23,7 @@ export default function AdminMessagingScreen() {
         }))
       );
     } catch {
-      setRooms([
-        { id: "demo-1", title: "Mountain Bikes Co.", unreadCount: 2, lastMessage: "When will we hear back?" },
-        { id: "demo-2", title: "Valley Homestay", unreadCount: 0, lastMessage: "Documents uploaded" },
-      ]);
+      setRooms([]);
     }
   }, []);
 
@@ -43,6 +40,7 @@ export default function AdminMessagingScreen() {
         data={rooms}
         contentContainerStyle={{ padding: spacing.lg }}
         keyExtractor={(r) => r.id}
+        ListEmptyComponent={<Text style={[typography.bodyS, { color: colors.textMuted }]}>No messages.</Text>}
         renderItem={({ item }) => (
           <Pressable
             style={styles.row}

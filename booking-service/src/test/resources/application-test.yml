@@ -28,3 +28,17 @@ app:
   upload:
     max-file-size-bytes: 10485760
     max-media-per-inventory: 20
+  payment:
+    provider: MOCK
+    checkout-timeout-minutes: 15
+    razorpay:
+      key-id: ""
+      key-secret: ""
+      webhook-secret: ""
+    payout:
+      provider: MOCK
+  auth-service:
+    entitlement-check-enabled: false
+    entitlement-cache-ttl-seconds: 60
+  auth-service-base-url: http://localhost:8080
+  internal-service-key: test-internal-service-key-32chars-min

@@ -4,6 +4,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -24,6 +25,7 @@ import { router } from "expo-router";
 import type { PlaceDetail } from "../../lib/api/places";
 import { createPlaceReview } from "../../lib/api/places";
 import { useAuth } from "../../store/auth";
+import { isPremiumUser } from "../../lib/premium";
 import { usePlacesStore } from "../../store/places";
 import { formatOpening } from "../../constants/place-categories";
 import { AnimatedPressable } from "../ui/AnimatedPressable";
@@ -49,9 +51,7 @@ export function PlaceDetailView({ place }: Props) {
   const saved = usePlacesStore((s) => s.isSaved(place.slug));
   const toggleSaved = usePlacesStore((s) => s.toggleSaved);
   const user = useAuth((s) => s.user);
-  const isPremium =
-    user?.subscriptionType === "PREMIUM" ||
-    user?.roles?.some((r) => r === "PREMIUM" || r === "SUBSCRIBED_USER");
+  const isPremium = isPremiumUser(user);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (e) => {
@@ -159,7 +159,17 @@ export function PlaceDetailView({ place }: Props) {
           </View>
 
           <View style={styles.actions}>
-            <Button label="Add to Trip +" onPress={() => {}} fullWidth={false} style={{ flex: 1 }} />
+            <Button
+              label="Add to Trip +"
+              onPress={() =>
+                router.push({
+                  pathname: "/trips/create",
+                  params: { place: place.slug, city: place.city ?? "" },
+                } as never)
+              }
+              fullWidth={false}
+              style={{ flex: 1 }}
+            />
             <Button label="Get Directions" variant="secondary" onPress={openMaps} fullWidth={false} style={{ flex: 1 }} />
           </View>
 
@@ -285,7 +295,7 @@ export function PlaceDetailView({ place }: Props) {
                       <Text style={[typography.bodyM, { color: colors.textSecondary, marginTop: spacing.sm, textAlign: "center" }]}>
                         Upgrade to Premium to read all reviews
                       </Text>
-                      <Button label="Go Premium" onPress={() => {}} style={{ marginTop: spacing.lg }} />
+                      <Button label="Go Premium" onPress={() => router.push("/subscription" as never)} style={{ marginTop: spacing.lg }} />
                     </Card>
                   </BlurView>
                 ) : null}
@@ -309,12 +319,28 @@ export function PlaceDetailView({ place }: Props) {
         <CircleBtn icon="chevron-back" onPress={() => router.back()} />
         <View style={styles.topRight}>
           <CircleBtn icon={saved ? "bookmark" : "bookmark-outline"} onPress={() => toggleSaved(place.slug)} />
-          <CircleBtn icon="share-outline" onPress={() => {}} />
+          <CircleBtn
+            icon="share-outline"
+            onPress={() => {
+              void Share.share({
+                message: `Explore ${place.name} on ExploreNEXT`,
+                url: `https://explorenext.app/places/${place.slug}`,
+              });
+            }}
+          />
         </View>
       </View>
 
       <View style={styles.stickyBar}>
-        <Button label="Add to Trip" onPress={() => {}} />
+        <Button
+          label="Add to Trip"
+          onPress={() =>
+            router.push({
+              pathname: "/trips/create",
+              params: { place: place.slug, city: place.city ?? "" },
+            } as never)
+          }
+        />
       </View>
 
       {isPremium ? (

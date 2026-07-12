@@ -12,12 +12,19 @@ import {
   Calendar,
   Globe,
 } from "lucide-react";
-import { completeProfile, uploadDocument, upgradeSubscription } from "@/lib/api/users";
+import { completeProfile, uploadDocument } from "@/lib/api/users";
+import { payForPremiumSubscription } from "@/lib/pay-subscription";
 import { useAuthStore } from "@/store/auth-store";
 import { TRAVEL_INTERESTS, type TravelInterest, type Gender, type IdentityType } from "@/lib/types";
 import { INTEREST_META } from "@/lib/constants/interests";
 import { NATIONALITIES } from "@/lib/constants/nationalities";
 import { FREE_INCLUDES, PREMIUM_INCLUDES, PREMIUM_PRICE } from "@/lib/constants/subscription";
+import {
+  ID_DOCUMENT_ACCEPT,
+  ID_DOCUMENT_FORMATS_LABEL,
+  ID_DOCUMENT_MAX_SIZE_LABEL,
+  validateIdDocument,
+} from "@/lib/constants/upload";
 import { OnboardingProgress } from "@/components/onboarding/onboarding-progress";
 import { CelebrationOverlay } from "@/components/onboarding/celebration-overlay";
 import { Button } from "@/components/ui/button";
@@ -30,6 +37,9 @@ import { aadhaarDigits, formatAadhaarDisplay, isValidAadhaar } from "@/lib/valid
 import { isPartnerUser } from "@/lib/auth-routing";
 
 type Step = 0 | 1 | 2 | 3;
+
+const SKIP_LATER_NOTE =
+  "You can complete or update these details later from your Overview/Profile section.";
 
 function FormField({
   label,
@@ -96,35 +106,49 @@ export default function CompleteProfilePage() {
   const validateStep = (): boolean => {
     const e: Record<string, string> = {};
     if (step === 0) {
-      if (!dob) e.dob = "Date of birth is required";
-      if (!gender) e.gender = "Select gender";
-      if (!nationality) e.nationality = "Select nationality";
       if (user?.requiresPhoneNumber && !phone.match(/^[0-9]{10,15}$/)) {
         e.phone = "Valid phone number required";
       }
     }
-    if (step === 1) {
-      if (!identityType) e.identity = "Select citizenship type";
-      else if (identityType === "INDIAN") {
-        if (!isValidAadhaar(aadhaarNumber)) {
-          e.aadhaar = "Enter a valid 12-digit Aadhaar number";
-        }
-      } else if (!passportNumber.trim()) {
-        e.passport = "Passport number is required";
+    if (step === 1 && identityType) {
+      if (identityType === "INDIAN" && aadhaarNumber && !isValidAadhaar(aadhaarNumber)) {
+        e.aadhaar = "Enter a valid 12-digit Aadhaar number";
       }
-      if (!docFile) e.document = "Upload your ID document";
-    }
-    if (step === 2) {
-      if (interests.length < 3) e.interests = "Select at least 3 interests";
+      if (docFile) {
+        const docError = validateIdDocument(docFile);
+        if (docError) e.document = docError;
+      }
     }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
   const handleFile = (file: File | null) => {
+    if (file) {
+      const validationError = validateIdDocument(file);
+      if (validationError) {
+        setErrors({ document: validationError });
+        return;
+      }
+    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.document;
+      return next;
+    });
     setDocFile(file);
     if (file) setDocPreview(URL.createObjectURL(file));
     else setDocPreview(null);
+  };
+
+  const skipStep = () => {
+    if (step === 0 && user?.requiresPhoneNumber && !phone.match(/^[0-9]{10,15}$/)) {
+      setErrors({ phone: "Phone number is required for your account" });
+      return;
+    }
+    setErrors({});
+    if (step < 3) setStep((s) => (s + 1) as Step);
+    else void finish();
   };
 
   const next = async () => {
@@ -153,22 +177,22 @@ export default function CompleteProfilePage() {
     setErrors({});
     try {
       const res = await completeProfile({
-        dateOfBirth: dob,
-        gender: gender as Gender,
-        nationality,
+        dateOfBirth: dob || undefined,
+        gender: gender || undefined,
+        nationality: nationality || undefined,
         phoneNumber: user?.requiresPhoneNumber ? phone : undefined,
         countryCode: "+91",
-        interests,
+        interests: interests.length ? interests : undefined,
         identityType: identityType ?? undefined,
         aadhaarNumber:
-          identityType === "INDIAN" ? aadhaarDigits(aadhaarNumber) : undefined,
+          identityType === "INDIAN" && aadhaarNumber ? aadhaarDigits(aadhaarNumber) : undefined,
         passportNumber:
-          identityType === "FOREIGN" ? passportNumber.trim() : undefined,
+          identityType === "FOREIGN" && passportNumber.trim() ? passportNumber.trim() : undefined,
       });
       if (res.data) setUser(res.data);
       if (plan === "PREMIUM") {
-        const up = await upgradeSubscription();
-        if (up.data) setUser(up.data);
+        const up = await payForPremiumSubscription();
+        if (up) setUser(up);
       }
       setShowCelebration(true);
     } catch {
@@ -282,7 +306,7 @@ export default function CompleteProfilePage() {
           <motion.div key="s1" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
             <Card>
               <h1 className="font-display text-xl font-semibold text-primary">Verify your identity</h1>
-              <p className="mt-1 text-sm text-text-secondary">Required for bookings and partner payouts</p>
+              <p className="mt-1 text-sm text-text-secondary">Optional for now — helps with bookings and payouts</p>
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
                 <button
                   type="button"
@@ -358,7 +382,7 @@ export default function CompleteProfilePage() {
                     >
                       <input
                         type="file"
-                        accept="image/*,.pdf"
+                        accept={ID_DOCUMENT_ACCEPT}
                         className="hidden"
                         onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
                       />
@@ -369,7 +393,9 @@ export default function CompleteProfilePage() {
                         <>
                           <Upload className="h-8 w-8 text-text-secondary" />
                           <p className="mt-2 text-sm font-medium text-primary">Drag & drop or click to upload</p>
-                          <p className="mt-1 text-xs text-text-secondary">JPG, PNG, or PDF</p>
+                          <p className="mt-1 text-xs text-text-secondary">
+                            Accepted formats: {ID_DOCUMENT_FORMATS_LABEL}. Max size: {ID_DOCUMENT_MAX_SIZE_LABEL}.
+                          </p>
                         </>
                       )}
                     </label>
@@ -393,7 +419,7 @@ export default function CompleteProfilePage() {
                 <Heart className="h-5 w-5 text-accent" />
                 <div>
                   <h1 className="font-display text-xl font-semibold text-primary">Travel preferences</h1>
-                  <p className="text-sm text-text-secondary">Select at least 3</p>
+                  <p className="text-sm text-text-secondary">Optional — pick interests to personalize recommendations</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -436,8 +462,8 @@ export default function CompleteProfilePage() {
               >
                 <p className="font-display text-lg font-semibold text-primary">Free</p>
                 <p className="mt-1 font-mono-data text-2xl font-semibold">₹0</p>
-                <ul className="mt-4 space-y-1.5 text-sm text-text-secondary">
-                  {FREE_INCLUDES.slice(0, 4).map((f) => (
+                <ul className="mt-4 max-h-48 space-y-1.5 overflow-y-auto text-sm text-text-secondary">
+                  {FREE_INCLUDES.map((f) => (
                     <li key={f}>✓ {f}</li>
                   ))}
                 </ul>
@@ -453,8 +479,8 @@ export default function CompleteProfilePage() {
                 <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-white">Most Popular</span>
                 <p className="mt-2 font-display text-lg font-semibold text-primary">Premium</p>
                 <p className="font-mono-data text-2xl font-semibold text-accent">₹{PREMIUM_PRICE}<span className="text-sm font-normal text-text-secondary">/mo</span></p>
-                <ul className="mt-4 space-y-1.5 text-sm text-text-secondary">
-                  {PREMIUM_INCLUDES.slice(0, 5).map((f) => (
+                <ul className="mt-4 max-h-48 space-y-1.5 overflow-y-auto text-sm text-text-secondary">
+                  {PREMIUM_INCLUDES.map((f) => (
                     <li key={f}>✓ {f}</li>
                   ))}
                 </ul>
@@ -465,20 +491,30 @@ export default function CompleteProfilePage() {
         )}
       </AnimatePresence>
 
-      <div className="sticky bottom-[5.5rem] z-20 -mx-4 mt-8 flex gap-3 border-t border-white/10 bg-background/95 px-4 py-4 backdrop-blur-md lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
-        {step > 0 && (
-          <Button type="button" variant="outline" onClick={() => setStep((s) => (s - 1) as Step)}>
-            Back
-          </Button>
+      <div className="sticky bottom-[5.5rem] z-20 -mx-4 mt-8 flex flex-col gap-3 border-t border-white/10 bg-background/95 px-4 py-4 backdrop-blur-md lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        {step < 3 && (
+          <p className="text-center text-xs text-text-secondary lg:text-left">{SKIP_LATER_NOTE}</p>
         )}
-        <Button
-          type="button"
-          className="flex-1"
-          disabled={submitting || uploading}
-          onClick={next}
-        >
-          {uploading ? "Uploading…" : submitting ? "Saving…" : step === 3 ? (plan === "PREMIUM" ? `Go Premium — ₹${PREMIUM_PRICE}/mo` : "Start Free") : "Continue"}
-        </Button>
+        <div className="flex gap-3">
+          {step > 0 && (
+            <Button type="button" variant="outline" onClick={() => setStep((s) => (s - 1) as Step)}>
+              Back
+            </Button>
+          )}
+          {step < 3 && (
+            <Button type="button" variant="ghost" className="shrink-0" onClick={skipStep}>
+              Skip for now
+            </Button>
+          )}
+          <Button
+            type="button"
+            className="flex-1"
+            disabled={submitting || uploading}
+            onClick={next}
+          >
+            {uploading ? "Uploading…" : submitting ? "Saving…" : step === 3 ? (plan === "PREMIUM" ? `Go Premium — ₹${PREMIUM_PRICE}/mo` : "Start Free") : "Continue"}
+          </Button>
+        </div>
       </div>
 
       <AnimatePresence>

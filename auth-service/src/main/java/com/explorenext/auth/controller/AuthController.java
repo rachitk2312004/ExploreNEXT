@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.explorenext.auth.service.OAuthAuthorizationCodeService authorizationCodeService;
 
     @PostMapping("/register")
     @Operation(summary = "Register a new user or partner account")
@@ -54,6 +55,14 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> resendVerification(@RequestParam String email) {
         authService.resendVerification(email);
         return ResponseEntity.ok(ApiResponse.success("Verification email sent if account exists", null));
+    }
+
+    @PostMapping("/oauth/exchange")
+    @Operation(summary = "Exchange a one-time OAuth authorization code for tokens (web Google redirect flow)")
+    public ResponseEntity<ApiResponse<AuthResponse>> exchangeOAuthCode(
+            @Valid @RequestBody com.explorenext.auth.dto.request.OAuthCodeExchangeRequest request) {
+        AuthResponse response = authorizationCodeService.exchange(request.getCode());
+        return ResponseEntity.ok(ApiResponse.success("OAuth exchange successful", response));
     }
 
     @GetMapping("/oauth/google/url")
@@ -81,10 +90,15 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @Operation(summary = "Logout current session")
+    @Operation(summary = "Logout current session (revokes refresh + access session)")
     public ResponseEntity<ApiResponse<Void>> logout(
-            @RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken) {
-        authService.logout(refreshToken);
+            @RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String access = null;
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            access = authorization.substring(7);
+        }
+        authService.logout(refreshToken, access);
         return ResponseEntity.ok(ApiResponse.success("Logged out successfully", null));
     }
 

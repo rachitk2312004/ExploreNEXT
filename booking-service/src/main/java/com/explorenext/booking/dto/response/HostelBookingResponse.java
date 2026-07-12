@@ -3,15 +3,17 @@ package com.explorenext.booking.dto.response;
 import com.explorenext.booking.enums.HostelBookingType;
 import com.explorenext.booking.enums.HostelGenderPolicy;
 import com.explorenext.booking.enums.HotelBookingStatus;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class HostelBookingResponse {
@@ -45,4 +47,9 @@ public class HostelBookingResponse {
     private Instant checkedOutAt;
     private Instant holdExpiresAt;
     private Instant createdAt;
+    private PaymentCheckoutDetails checkout;
+    private UUID refundId;
+    private String refundStatus;
+    private BigDecimal refundAmount;
+    private String refundPolicyNote;
 }

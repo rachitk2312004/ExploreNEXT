@@ -1,15 +1,19 @@
 package com.explorenext.trip.integration;
 
 import com.explorenext.trip.config.AppProperties;
+import com.explorenext.trip.exception.TripException;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @Slf4j
@@ -18,11 +22,12 @@ import java.util.List;
 public class OpenWeatherClient {
     private final AppProperties props;
     private final WebClient.Builder webClientBuilder;
+    private final Environment environment;
 
     public List<ForecastDay> fetchForecast(double lat, double lng, LocalDate start, LocalDate end) {
         String apiKey = props.getOpenWeatherApiKey();
         if (apiKey == null || apiKey.isBlank()) {
-            return mockForecast(start, end);
+            return unavailableOrMock(start, end, "Weather provider is not configured");
         }
         try {
             JsonNode root = webClientBuilder.build()
@@ -33,13 +38,31 @@ public class OpenWeatherClient {
                     .bodyToMono(JsonNode.class)
                     .block();
             if (root == null || !root.has("list")) {
-                return mockForecast(start, end);
+                return unavailableOrMock(start, end, "Weather provider returned an empty response");
             }
-            return parseForecast(root, start, end);
+            List<ForecastDay> parsed = parseForecast(root, start, end);
+            if (parsed.isEmpty()) {
+                return unavailableOrMock(start, end, "Weather provider returned no forecast days");
+            }
+            return parsed;
+        } catch (TripException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("OpenWeather API failed: {}", e.getMessage());
-            return mockForecast(start, end);
+            return unavailableOrMock(start, end, "Weather provider is temporarily unavailable");
         }
+    }
+
+    private List<ForecastDay> unavailableOrMock(LocalDate start, LocalDate end, String message) {
+        if (isProd()) {
+            throw new TripException(message, HttpStatus.SERVICE_UNAVAILABLE, "WEATHER_UNAVAILABLE");
+        }
+        log.warn("{} — using mock forecast outside production", message);
+        return mockForecast(start, end);
+    }
+
+    private boolean isProd() {
+        return Arrays.asList(environment.getActiveProfiles()).contains("prod");
     }
 
     private List<ForecastDay> parseForecast(JsonNode root, LocalDate start, LocalDate end) {
@@ -64,12 +87,10 @@ public class OpenWeatherClient {
                             ? "Rain expected — consider indoor alternatives" : null,
                     item.toString()));
         }
-        if (days.isEmpty()) {
-            return mockForecast(start, end);
-        }
         return days;
     }
 
+    /** Local/test only — never called from production paths. */
     public List<ForecastDay> mockForecast(LocalDate start, LocalDate end) {
         var list = new ArrayList<ForecastDay>();
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {

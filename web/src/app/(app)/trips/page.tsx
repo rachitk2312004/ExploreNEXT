@@ -32,7 +32,10 @@ import {
 import { getCategories } from "@/lib/api/places";
 import { tripDurationLabel, formatInr } from "@/lib/trips/format";
 import { useAuthStore } from "@/store/auth-store";
-import { Minus, Plus, ChevronDown, Upload, Sparkles, Users, History, UserPlus, CheckCircle2, Users2, User } from "lucide-react";
+import { isPremiumUser } from "@/lib/premium";
+import { FREE_SAVED_TRIPS_LIMIT } from "@/lib/constants/subscription";
+import { PremiumUpgradeModal } from "@/components/subscription/premium-upgrade-modal";
+import { Minus, Plus, ChevronDown, Upload, Sparkles, Users, History, UserPlus, CheckCircle2, Users2, User, Lock, Map } from "lucide-react";
 import type { SavedMember } from "@/lib/api/trips";
 import { cn } from "@/lib/utils";
 import { ensureAccessToken } from "@/lib/api/session";
@@ -55,9 +58,17 @@ const slide = {
   exit: { opacity: 0, x: -40 },
 };
 
+type TripMode = "manual" | "ai";
+
 export default function TripPlannerPage() {
   const router = useRouter();
+  const user = useAuthStore((s) => s.user);
   const { isAuthenticated } = useAuthStore();
+  const premium = isPremiumUser(user);
+  const [mode, setMode] = useState<TripMode>(premium ? "ai" : "manual");
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualSaving, setManualSaving] = useState(false);
   const [step, setStep] = useState(0);
   const [tripId, setTripId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -130,6 +141,57 @@ export default function TripPlannerPage() {
       );
     });
   }, [cityCategories]);
+
+  const tripCount = history?.data?.content?.length ?? 0;
+  const atFreeLimit = !premium && tripCount >= FREE_SAVED_TRIPS_LIMIT;
+
+  const switchMode = (next: TripMode) => {
+    if (next === "ai" && !premium) {
+      setUpgradeOpen(true);
+      return;
+    }
+    setMode(next);
+    setErrors({});
+  };
+
+  const createManualTrip = async () => {
+    const e: Record<string, string> = {};
+    if (!state) e.state = "Select a state";
+    if (!city) e.city = "Select a city";
+    if (!startDate || !endDate) e.dates = "Select start and end dates";
+    setErrors(e);
+    if (Object.keys(e).length > 0) return;
+
+    setManualSaving(true);
+    setErrors({});
+    try {
+      const res = await createTrip({
+        title: manualTitle.trim() || `${city} trip`,
+        destinationCity: city,
+        destinationState: state,
+        destinationCountry: "India",
+        startDate,
+        endDate,
+        budgetAmount: totalBudget > 0 ? totalBudget : undefined,
+        budgetType: budgetType,
+        memberCount,
+      });
+      const id = res.data?.id;
+      if (id) router.push(`/trips/${id}`);
+      else setErrors({ form: "Trip created but could not open it." });
+    } catch (err) {
+      const apiMsg =
+        axios.isAxiosError(err) &&
+        typeof err.response?.data === "object" &&
+        err.response.data !== null &&
+        "message" in err.response.data
+          ? String((err.response.data as { message?: string }).message)
+          : "";
+      setErrors({ form: apiMsg || "Could not create trip. You may have reached the Free plan limit (3 trips)." });
+    } finally {
+      setManualSaving(false);
+    }
+  };
 
   if (!isAuthenticated) {
     return (
@@ -326,16 +388,154 @@ export default function TripPlannerPage() {
   return (
     <div className="flex flex-col">
       <AiGenerationLoader active={generating} />
+
+      <div className="border-b border-border bg-surface/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="font-display text-2xl font-semibold text-primary sm:text-3xl">Trips</h1>
+            <p className="text-sm text-text-secondary">
+              {premium
+                ? "Create manual trips or use the smart trip planner for guided itineraries."
+                : `Manual trips (${tripCount}/${FREE_SAVED_TRIPS_LIMIT} on Free)`}
+            </p>
+          </div>
+          <div className="flex rounded-xl border border-border bg-background p-1">
+            <button
+              type="button"
+              onClick={() => switchMode("manual")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition",
+                mode === "manual" ? "bg-surface text-primary shadow-sm" : "text-text-secondary hover:text-primary"
+              )}
+            >
+              <Map className="h-4 w-4" /> Manual
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("ai")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition",
+                mode === "ai" ? "bg-surface text-primary shadow-sm" : "text-text-secondary hover:text-primary"
+              )}
+            >
+              <Sparkles className="h-4 w-4" />
+              Smart planner
+              {!premium && <Lock className="h-3.5 w-3.5 text-accent" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {mode === "manual" ? (
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8">
+          <div className="card-tactile space-y-5 p-6">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-primary">Create a manual trip</h2>
+              <p className="mt-1 text-sm text-text-secondary">
+                Set destination and dates now. Add places, members, and details from your trip page later.
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="trip-title">Trip name (optional)</Label>
+              <Input
+                id="trip-title"
+                className="mt-1"
+                placeholder={`e.g. ${city || "Weekend"} getaway`}
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
+              />
+            </div>
+            <IndiaLocationFields
+              state={state}
+              city={city}
+              onChange={({ state, city }) => {
+                setState(state);
+                setCity(city);
+              }}
+              stateError={errors.state}
+              cityError={errors.city}
+              cityLabel="City"
+              stateLabel="State"
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Start date</Label>
+                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>End date</Label>
+                <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              </div>
+            </div>
+            {durationLabel && (
+              <p className="rounded-[12px] bg-primary/8 px-4 py-3 text-sm font-medium text-primary">{durationLabel}</p>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label>Travelers</Label>
+                <div className="mt-1 flex items-center gap-2 rounded-[12px] border border-border bg-surface px-2">
+                  <button type="button" onClick={() => syncMemberSlots(Math.max(1, memberCount - 1))}>
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="font-mono-data w-8 text-center text-sm">{memberCount}</span>
+                  <button type="button" onClick={() => syncMemberSlots(memberCount + 1)}>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label>Estimated budget (optional)</Label>
+                <Input
+                  type="number"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  placeholder="15000"
+                />
+              </div>
+            </div>
+            <FieldError message={errors.dates || errors.form} />
+            {atFreeLimit ? (
+              <p className="text-sm text-text-secondary">
+                You&apos;ve reached the Free plan limit of {FREE_SAVED_TRIPS_LIMIT} saved trips.{" "}
+                <button type="button" className="font-medium text-accent hover:underline" onClick={() => setUpgradeOpen(true)}>
+                  Upgrade to Premium
+                </button>{" "}
+                for unlimited trips and AI planning.
+              </p>
+            ) : (
+              <Button className="w-full" size="lg" disabled={manualSaving} onClick={createManualTrip}>
+                {manualSaving ? "Creating…" : "Create trip"}
+              </Button>
+            )}
+          </div>
+
+          {history?.data?.content && history.data.content.length > 0 && (
+            <div className="mt-8 border-t border-border pt-8">
+              <h2 className="font-display text-lg font-semibold text-primary">Your trips</h2>
+              <ul className="mt-4 space-y-2">
+                {history.data.content.map((t) => (
+                  <li key={t.id}>
+                    <Link href={`/trips/${t.id}`} className="card-tactile block p-4 hover:border-accent/40">
+                      {t.title || t.destinationCity} · {t.startDate} — {t.status}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       <WizardProgress step={step} />
 
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8">
         <div className="mb-6 flex items-center gap-3">
           <Sparkles className="h-8 w-8 text-accent" />
           <div>
-            <h1 className="font-display text-2xl font-semibold text-primary sm:text-3xl">
-              Smart Trip Planner
-            </h1>
-            <p className="text-sm text-text-secondary">AI-powered · Budget · Weather · Routes</p>
+            <h2 className="font-display text-2xl font-semibold text-primary sm:text-3xl">
+              AI Trip Planner
+            </h2>
+            <p className="text-sm text-text-secondary">Premium · AI itineraries · Budget · Routes</p>
           </div>
         </div>
 
@@ -872,6 +1072,15 @@ export default function TripPlannerPage() {
           </div>
         )}
       </div>
+        </>
+      )}
+
+      <PremiumUpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        title="Unlock smart trip planner"
+        description="Premium adds AI-assisted planning, day-by-day itineraries, budget breakdowns, inventory-ranked recommendations, and unlimited saved trips."
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { AnimatedPressable } from "../src/components/ui/AnimatedPressable";
 import { SPLASH_BG } from "../src/constants/images";
 import { useAuth } from "../src/store/auth";
 import { getMe } from "../src/lib/api";
+import { refreshAuthSession } from "../src/lib/api/refresh";
 import { isPartnerRole } from "../src/constants/partner";
 import { colors, spacing, typography } from "../src/theme";
 import { registerForPushNotifications } from "../src/services/push-notifications";
@@ -30,14 +31,13 @@ export default function SplashScreen() {
       const token = await SecureStore.getItemAsync("accessToken");
       if (token) {
         try {
-          const res = await getMe();
+          // Prefer refreshed JWT so SUBSCRIBED_USER matches backend entitlement
+          const refreshed = await refreshAuthSession();
+          const res = refreshed ? { data: refreshed } : await getMe();
           setUser(res.data);
           cacheSet(CacheKeys.profile, res.data);
           void registerForPushNotifications();
-          if (!res.data.profileCompleted) {
-            router.replace("/profile/onboarding" as never);
-            return;
-          }
+          // Soft prompt only — profile completion is optional
           if (isPartnerRole(res.data.roles)) {
             router.replace("/partner" as never);
             return;

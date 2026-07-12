@@ -15,6 +15,9 @@ import java.util.UUID;
 public class SavedTripMember extends BaseEntity {
     @Column(name = "owner_user_id", nullable = false)
     private UUID ownerUserId;
+    /** ExploreNEXT user account linked to this companion, if any. */
+    @Column(name = "linked_user_id")
+    private UUID linkedUserId;
     @Column(name = "full_name", nullable = false)
     private String fullName;
     @Enumerated(EnumType.STRING)

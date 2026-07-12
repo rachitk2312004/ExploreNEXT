@@ -24,32 +24,25 @@ public class RouteOptimizationService {
             return Collections.emptyList();
         }
         List<PlaceCandidate> candidates = new ArrayList<>();
-        int i = 0;
         for (PlaceCardDto p : places) {
-            double lat;
-            double lng;
-            if (p.getLatitude() != null && p.getLongitude() != null) {
-                lat = p.getLatitude();
-                lng = p.getLongitude();
-            } else {
-                double offset = (p.getDistanceKm() != null ? p.getDistanceKm() : (i + 1) * 2.0) / 111.0;
-                double angle = (i * 137.5) % 360;
-                double rad = Math.toRadians(angle);
-                lat = startLat + offset * Math.cos(rad);
-                lng = startLng + offset * Math.sin(rad);
+            if (p.getLatitude() == null || p.getLongitude() == null) {
+                // Do not invent coordinates — skip places without real geo for routing.
+                continue;
             }
             candidates.add(new PlaceCandidate(
                     p.getId(),
                     p.getName(),
                     p.getSlug(),
-                    lat,
-                    lng,
+                    p.getLatitude(),
+                    p.getLongitude(),
                     p.getDistanceKm() != null ? p.getDistanceKm() : 0,
                     p.getOpenNow() == null || p.getOpenNow(),
                     p.isFreeEntry() ? 0 : 100,
                     p.getCategoryNames() != null && !p.getCategoryNames().isEmpty()
                             ? p.getCategoryNames().get(0) : null));
-            i++;
+        }
+        if (candidates.isEmpty()) {
+            return Collections.emptyList();
         }
 
         List<PlaceCandidate> ordered = nearestNeighborOrder(candidates, startLat, startLng, respectOpeningHours);

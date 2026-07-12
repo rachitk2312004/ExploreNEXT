@@ -24,23 +24,10 @@ export default function BookingDetailScreen() {
   }, [id]);
 
   const book = async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      Alert.alert("Log in required");
-      return;
-    }
-    const headers = { Authorization: `Bearer ${token}` };
-    const { data: reserved } = await axios.post(
-      `${API}/api/v1/bookings/reserve`,
-      { inventoryId: id, checkIn: new Date(checkIn).toISOString(), checkOut: new Date(checkOut).toISOString(), guestCount: 2 },
-      { headers }
+    Alert.alert(
+      "Use vertical booking",
+      "Inventory listings are reserved through Hotels, Hostels, Houses, Taxi, Bus, Bike, or Car flows with Razorpay checkout."
     );
-    await axios.post(
-      `${API}/api/v1/bookings/${reserved.data.id}/confirm`,
-      { paymentMethod: "MOCK", transactionRef: `MOB-${Date.now()}` },
-      { headers }
-    );
-    router.push("/bookings/history" as never);
   };
 
   if (loading || !item) {

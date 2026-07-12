@@ -3,9 +3,9 @@ package com.explorenext.trip.ai;
 import com.explorenext.trip.ai.budget.AiBudgetEngine;
 import com.explorenext.trip.ai.enums.AccommodationPreference;
 import com.explorenext.trip.ai.integration.PlannerListingCard;
+import com.explorenext.trip.ai.planner.RuleBasedIntentExtractor;
 import com.explorenext.trip.ai.planner.TravelIntent;
 import com.explorenext.trip.ai.planner.TravelIntentParser;
-import com.explorenext.trip.ai.providers.MockAiProvider;
 import com.explorenext.trip.ai.ranking.RecommendationRanker;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AiPlatformTest {
 
-    private final MockAiProvider mockAi = new MockAiProvider();
-    private final TravelIntentParser parser = new TravelIntentParser(mockAi, null, new ObjectMapper());
+    private final RuleBasedIntentExtractor extractor = new RuleBasedIntentExtractor();
+    private final TravelIntentParser parser = new TravelIntentParser(extractor, null, new ObjectMapper());
     private final AiBudgetEngine budgetEngine = new AiBudgetEngine();
     private final RecommendationRanker ranker = new RecommendationRanker();
 

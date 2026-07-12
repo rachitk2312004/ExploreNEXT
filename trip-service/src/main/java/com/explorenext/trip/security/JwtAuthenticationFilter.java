@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
+    private final AccessSessionChecker accessSessionChecker;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
@@ -31,6 +32,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(token)) {
             if (jwtTokenProvider.validate(token)) {
                 try {
+                    if (!accessSessionChecker.isSessionActive(jwtTokenProvider.getSessionId(token))) {
+                        log.debug("JWT session revoked for {}", request.getRequestURI());
+                        chain.doFilter(request, response);
+                        return;
+                    }
                     List<String> roles = jwtTokenProvider.getRoles(token);
                     if (roles == null) {
                         roles = List.of();

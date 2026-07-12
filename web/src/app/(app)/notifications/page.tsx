@@ -7,16 +7,19 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   listNotifications,
+  markAllNotificationsRead,
   markNotificationRead,
   type AppNotification,
-  type NotificationType,
-} from "@/lib/api/hotels";
+} from "@/lib/api/notifications";
 import {
   Bell,
   CalendarCheck,
   CheckCircle2,
   CircleAlert,
+  CreditCard,
+  Sparkles,
   Star,
+  Users,
   XCircle,
 } from "lucide-react";
 
@@ -28,9 +31,19 @@ const ICONS: Record<string, { icon: React.ElementType; tone: string }> = {
   HOTEL_REJECTED: { icon: XCircle, tone: "text-red-300" },
   REVIEW_RECEIVED: { icon: Star, tone: "text-amber-300" },
   LOW_INVENTORY: { icon: CircleAlert, tone: "text-amber-300" },
+  PAYMENT_SUCCESS: { icon: CreditCard, tone: "text-emerald-300" },
+  PAYMENT_FAILED: { icon: CreditCard, tone: "text-red-300" },
+  LIKE: { icon: Users, tone: "text-pink-300" },
+  COMMENT: { icon: Users, tone: "text-cyan-300" },
+  SUBSCRIPTION_ACTIVATED: { icon: Sparkles, tone: "text-amber-300" },
+  TRIP_UPCOMING: { icon: CalendarCheck, tone: "text-cyan-300" },
 };
 
-function iconFor(type: NotificationType) {
+function typeOf(n: AppNotification) {
+  return n.notificationType ?? n.type ?? "SYSTEM";
+}
+
+function iconFor(type: string) {
   return ICONS[type] ?? { icon: Bell, tone: "text-text-secondary" };
 }
 
@@ -60,9 +73,13 @@ export default function NotificationsPage() {
   };
 
   const markAll = async () => {
-    await Promise.all(items.filter((n) => !n.read).map((n) => markNotificationRead(n.id).catch(() => null)));
-    await qc.invalidateQueries({ queryKey: ["notifications"] });
-    await qc.invalidateQueries({ queryKey: ["notifications-unread"] });
+    try {
+      await markAllNotificationsRead();
+      await qc.invalidateQueries({ queryKey: ["notifications"] });
+      await qc.invalidateQueries({ queryKey: ["notifications-unread"] });
+    } catch {
+      /* non-blocking */
+    }
   };
 
   return (
@@ -70,7 +87,9 @@ export default function NotificationsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold text-primary">Notifications</h1>
-          <p className="text-text-secondary">Booking updates, approvals, reviews, and inventory alerts.</p>
+          <p className="text-text-secondary">
+            Booking, payment, trip, subscription, and social updates in one inbox.
+          </p>
         </div>
         {items.some((n) => !n.read) && (
           <Button size="sm" variant="outline" onClick={markAll}>
@@ -89,7 +108,8 @@ export default function NotificationsPage() {
           </div>
         ) : (
           items.map((n) => {
-            const { icon: Icon, tone } = iconFor(n.notificationType);
+            const t = typeOf(n);
+            const { icon: Icon, tone } = iconFor(t);
             return (
               <button
                 key={n.id}

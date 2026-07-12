@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface BikeBookingRepository extends JpaRepository<BikeBooking, UUID> {
+    Optional<BikeBooking> findByIdAndDeletedFalse(UUID id);
     Page<BikeBooking> findByUserIdAndDeletedFalseOrderByCreatedAtDesc(UUID userId, Pageable pageable);
     Optional<BikeBooking> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);
     List<BikeBooking> findByPartnerIdAndDeletedFalse(UUID partnerId);
@@ -37,4 +38,13 @@ public interface BikeBookingRepository extends JpaRepository<BikeBooking, UUID> 
                                     @Param("excludeId") UUID excludeId);
 
     boolean existsByUserIdAndOperator_IdAndStatusAndDeletedFalse(UUID userId, UUID operatorId, BikeBookingStatus status);
+
+    @Query("""
+            SELECT b FROM BikeBooking b
+            WHERE b.deleted = false AND b.partnerId = :partnerId
+              AND b.pickupAt < :windowEnd AND b.returnAt > :windowStart
+            """)
+    List<BikeBooking> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                             @Param("windowStart") Instant windowStart,
+                                             @Param("windowEnd") Instant windowEnd);
 }

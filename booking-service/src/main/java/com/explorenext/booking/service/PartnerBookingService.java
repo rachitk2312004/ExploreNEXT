@@ -24,7 +24,6 @@ import java.util.UUID;
 public class PartnerBookingService {
     private final BookingRepository bookingRepository;
     private final InventoryAvailabilityRepository availabilityRepository;
-    private final PaymentRepository paymentRepository;
     private final BookingLockService lockService;
     private final BookingMapper mapper;
     private final NotificationService notificationService;
@@ -98,24 +97,18 @@ public class PartnerBookingService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BookingException("Only pending bookings can be confirmed", HttpStatus.BAD_REQUEST);
         }
+        if (booking.getPayments().stream().noneMatch(p -> p.getStatus() == PaymentStatus.COMPLETED)) {
+            throw new BookingException(
+                    "Cannot confirm unpaid booking — payment must be captured before confirmation",
+                    HttpStatus.PAYMENT_REQUIRED,
+                    "PAYMENT_REQUIRED");
+        }
         reserveInventoryUnits(booking);
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setConfirmedAt(Instant.now());
         if (booking.getLockKey() != null) {
             lockService.releaseLock(booking.getLockKey());
             booking.setLockKey(null);
-        }
-        if (booking.getPayments().stream().noneMatch(p -> p.getStatus() == PaymentStatus.COMPLETED)) {
-            var payment = com.explorenext.booking.entity.Payment.builder()
-                    .booking(booking)
-                    .amount(booking.getTotalAmount())
-                    .status(PaymentStatus.COMPLETED)
-                    .paymentMethod("PARTNER_CONFIRM")
-                    .transactionRef("PC-" + booking.getId().toString().substring(0, 8))
-                    .paidAt(Instant.now())
-                    .build();
-            booking.getPayments().add(payment);
-            paymentRepository.save(payment);
         }
     }
 

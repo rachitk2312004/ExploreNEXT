@@ -116,6 +116,14 @@ public class PartnerBusController {
         return ResponseEntity.ok(ApiResponse.success("Uploaded", imageService.upload(PropertyImageService.OWNER_BUS, busId, file)));
     }
 
+    @DeleteMapping("/buses/{operatorId}/fleet/{busId}/images/{imageId}")
+    public ResponseEntity<ApiResponse<Void>> deleteBusImage(
+            @PathVariable UUID operatorId, @PathVariable UUID busId, @PathVariable UUID imageId) {
+        fleetService.requireBus(partner(), operatorId, busId);
+        imageService.delete(PropertyImageService.OWNER_BUS, busId, imageId);
+        return ResponseEntity.ok(ApiResponse.success("Deleted", null));
+    }
+
     @GetMapping("/buses/{operatorId}/routes")
     public ResponseEntity<ApiResponse<List<BusRouteResponse>>> routes(@PathVariable UUID operatorId) {
         return ResponseEntity.ok(ApiResponse.success("Routes", routeService.listForOperator(partner(), operatorId)));
@@ -148,8 +156,10 @@ public class PartnerBusController {
     }
 
     @PostMapping("/buses/{operatorId}/trips/{tripId}/cancel")
-    public ResponseEntity<ApiResponse<BusTripResponse>> cancelTrip(@PathVariable UUID operatorId, @PathVariable UUID tripId) {
-        return ResponseEntity.ok(ApiResponse.success("Trip cancelled", tripService.cancel(partner(), operatorId, tripId)));
+    public ResponseEntity<ApiResponse<BusTripCancellationResponse>> cancelTrip(
+            @PathVariable UUID operatorId, @PathVariable UUID tripId) {
+        BusTripCancellationResponse result = tripService.cancel(partner(), operatorId, tripId);
+        return ResponseEntity.ok(ApiResponse.success(result.getMessage(), result));
     }
 
     @GetMapping("/bus-bookings")

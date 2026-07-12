@@ -18,7 +18,7 @@ export function FeedHeader({ unread = 0 }: Props) {
         <AnimatedPressable onPress={() => router.push("/(app)/search" as never)} scaleTo={0.92}>
           <Ionicons name="search-outline" size={24} color={colors.primary} />
         </AnimatedPressable>
-        <AnimatedPressable onPress={() => {}} scaleTo={0.92} style={{ marginLeft: spacing.md }}>
+        <AnimatedPressable onPress={() => router.push("/(app)/notifications" as never)} scaleTo={0.92} style={{ marginLeft: spacing.md }}>
           <Ionicons name="notifications-outline" size={24} color={colors.primary} />
           {unread > 0 ? <View style={styles.dot} /> : null}
         </AnimatedPressable>

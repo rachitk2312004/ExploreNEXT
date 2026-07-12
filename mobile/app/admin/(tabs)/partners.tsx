@@ -1,27 +1,21 @@
 import { useCallback, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { listPendingPartners, approvePartner, type PartnerProfile } from "../../../src/lib/api/bookings";
 import { partnerTypeLabel } from "../../../src/constants/partner";
-import { formatInr } from "../../../src/lib/trips/format";
 import { Button } from "../../../src/components/ui";
 import { colors, radii, shadows, spacing, typography } from "../../../src/theme";
 
 type Tab = "APPLICATIONS" | "ACTIVE" | "SUSPENDED";
 
-const DEMO_ACTIVE: (PartnerProfile & { rating?: number; bookings?: number; revenue?: number })[] = [
-  { id: "p1", businessName: "Himalayan Homestay", partnerType: "HOTEL_OWNER", status: "APPROVED", city: "Manali", rating: 4.6, bookings: 48, revenue: 124500 },
-  { id: "p2", businessName: "Valley Cabs", partnerType: "TAXI_OWNER", status: "APPROVED", city: "Manali", rating: 4.4, bookings: 32, revenue: 89000 },
-];
-
 export default function PartnerManagementScreen() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("APPLICATIONS");
   const [applications, setApplications] = useState<PartnerProfile[]>([]);
-  const [active] = useState(DEMO_ACTIVE);
+  const [active] = useState<(PartnerProfile & { rating?: number; bookings?: number; revenue?: number })[]>([]);
   const [rejectSheet, setRejectSheet] = useState(false);
   const [target, setTarget] = useState<PartnerProfile | null>(null);
   const sheetRef = useRef<BottomSheet>(null);
@@ -74,7 +68,18 @@ export default function PartnerManagementScreen() {
                 <Text style={[typography.labelS, { color: colors.textMuted }]}>
                   {item.city} · {item.createdAt?.slice(0, 10) ?? "Recently"}
                 </Text>
-                <Button label="View Documents" variant="ghost" fullWidth={false} onPress={() => {}} style={{ marginTop: spacing.sm, alignSelf: "flex-start" }} />
+                <Button
+                  label="View Documents"
+                  variant="ghost"
+                  fullWidth={false}
+                  onPress={() =>
+                    Alert.alert(
+                      "Documents",
+                      "Document review opens from the partner detail API when document metadata is available. Use the web admin partners flow for KYC review."
+                    )
+                  }
+                  style={{ marginTop: spacing.sm, alignSelf: "flex-start" }}
+                />
               </View>
               <View style={styles.actions}>
                 <Pressable style={[styles.act, { backgroundColor: colors.success }]} onPress={() => approve(item.id)}>
@@ -99,6 +104,11 @@ export default function PartnerManagementScreen() {
           data={tab === "ACTIVE" ? active : []}
           contentContainerStyle={{ padding: spacing.lg }}
           keyExtractor={(p) => p.id}
+          ListEmptyComponent={
+            <Text style={styles.empty}>
+              {tab === "ACTIVE" ? "No active partners loaded." : "No suspended partners."}
+            </Text>
+          }
           renderItem={({ item }) => (
             <Pressable style={styles.compactRow}>
               <Text>🏨</Text>
@@ -106,10 +116,6 @@ export default function PartnerManagementScreen() {
                 <Text style={typography.bodyM}>{item.businessName}</Text>
                 <Text style={[typography.labelS, { color: colors.textSecondary }]}>{item.city}</Text>
               </View>
-              <Text style={typography.labelS}>⭐ {(item as { rating?: number }).rating ?? 4.5}</Text>
-              <Text style={[typography.monoS, { color: colors.accent }]}>
-                {formatInr((item as { revenue?: number }).revenue ?? 0)}
-              </Text>
             </Pressable>
           )}
         />

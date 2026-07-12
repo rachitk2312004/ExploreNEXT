@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { BlurView } from "expo-blur";
 import { router } from "expo-router";
@@ -7,7 +7,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useAuth } from "../../src/store/auth";
-import { clearTokens } from "../../src/lib/api";
+import { usePlacesStore } from "../../src/store/places";
+import { logoutAllDevices, logoutCurrentSession } from "../../src/lib/api";
+import { isPremiumUser } from "../../src/lib/premium";
 import { RoleModeSwitcher } from "../../src/components/auth/RoleModeSwitcher";
 import { AnimatedPressable } from "../../src/components/ui/AnimatedPressable";
 import { Card, StatusBadge } from "../../src/components/ui";
@@ -30,14 +32,33 @@ export default function ProfileScreen() {
   const setUser = useAuth((s) => s.setUser);
   const [tab, setTab] = useState<ProfileTab>("settings");
 
-  const isPremium =
-    user?.subscriptionType === "PREMIUM" ||
-    user?.roles?.some((r) => r === "PREMIUM" || r === "SUBSCRIBED_USER");
+  const isPremium = isPremiumUser(user);
 
   const logout = async () => {
-    await clearTokens();
+    const { getStoredDeviceId } = await import("../../src/services/push-notifications");
+    const { unregisterDevice } = await import("../../src/lib/api/notifications");
+    const deviceId = await getStoredDeviceId();
+    if (deviceId) await unregisterDevice(deviceId);
+    await logoutCurrentSession();
     setUser(null);
     router.replace("/");
+  };
+
+  const logoutEverywhere = () => {
+    Alert.alert("Log out everywhere?", "This revokes sessions on all devices.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Log out all",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            await logoutAllDevices();
+            setUser(null);
+            router.replace("/");
+          })();
+        },
+      },
+    ]);
   };
 
   const stats = [
@@ -102,19 +123,23 @@ export default function ProfileScreen() {
 
       <Animated.View entering={FadeIn.duration(200)} style={styles.tabBody}>
         {tab === "trips" && (
-          <Text style={styles.empty}>Your planned trips will appear here.</Text>
+          <AnimatedPressable onPress={() => router.push("/(app)/trips" as never)} style={styles.linkCard}>
+            <Text style={typography.bodyM}>Open My Trips</Text>
+            <Text style={[typography.labelS, { color: colors.textMuted, marginTop: 4 }]}>
+              View and manage planned trips
+            </Text>
+          </AnimatedPressable>
         )}
-        {tab === "saved" && (
-          <Text style={styles.empty}>Saved places coming soon.</Text>
-        )}
+        {tab === "saved" && <SavedPlacesTab />}
         {tab === "reviews" && (
-          <Text style={styles.empty}>Your reviews will appear here.</Text>
+          <Text style={styles.empty}>Your reviews will appear here when a reviews history API is available.</Text>
         )}
         {tab === "settings" && (
           <>
             <RoleModeSwitcher />
             <SettingsSections
             onLogout={logout}
+            onLogoutAll={logoutEverywhere}
             isPartner={isPartnerRole(user?.roles)}
             isAdmin={isAdminRole(user?.roles)}
           />
@@ -136,12 +161,34 @@ export default function ProfileScreen() {
   );
 }
 
+function SavedPlacesTab() {
+  const savedSlugs = usePlacesStore((s) => s.savedSlugs);
+  if (savedSlugs.length === 0) {
+    return <Text style={styles.empty}>No saved places yet. Bookmark places from their detail screen.</Text>;
+  }
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {savedSlugs.map((slug) => (
+        <AnimatedPressable
+          key={slug}
+          onPress={() => router.push(`/places/${slug}` as never)}
+          style={styles.linkCard}
+        >
+          <Text style={typography.bodyM}>{slug}</Text>
+        </AnimatedPressable>
+      ))}
+    </View>
+  );
+}
+
 function SettingsSections({
   onLogout,
+  onLogoutAll,
   isPartner,
   isAdmin,
 }: {
   onLogout: () => void;
+  onLogoutAll: () => void;
   isPartner?: boolean;
   isAdmin?: boolean;
 }) {
@@ -157,8 +204,9 @@ function SettingsSections({
         { icon: "calendar-outline", label: "Booking History", onPress: () => router.push("/bookings/my" as never) },
         { icon: "wallet-outline", label: "Payments & Invoices", onPress: () => router.push("/profile/finance" as never) },
         { icon: "sparkles-outline", label: "AI Planner", onPress: () => router.push("/planner" as never) },
-        { icon: "lock-closed-outline", label: "Change Password" },
-        { icon: "notifications-outline", label: "Notifications" },
+        { icon: "lock-closed-outline", label: "Change Password", onPress: () => router.push("/forgot-password" as never) },
+        { icon: "notifications-outline", label: "Notifications", onPress: () => router.push("/(app)/notifications" as never) },
+        { icon: "options-outline", label: "Notification preferences", onPress: () => router.push("/(app)/settings/notifications" as never) },
       ],
     },
     ...(isAdmin
@@ -208,13 +256,29 @@ function SettingsSections({
     {
       title: "Subscription",
       rows: [
-        { icon: "card-outline", label: "Manage Plan" },
-        { icon: "receipt-outline", label: "Billing History" },
+        {
+          icon: "card-outline",
+          label: "Manage Plan",
+          onPress: () => router.push("/subscription" as never),
+        },
+        {
+          icon: "sparkles-outline",
+          label: "Upgrade to Premium",
+          onPress: () => router.push("/subscription" as never),
+        },
       ],
     },
     {
       title: "Danger Zone",
-      rows: [{ icon: "trash-outline", label: "Delete Account", danger: true }],
+      rows: [
+        {
+          icon: "phone-portrait-outline",
+          label: "Log out all devices",
+          danger: true,
+          onPress: onLogoutAll,
+        },
+        { icon: "trash-outline", label: "Delete Account", danger: true, onPress: () => Alert.alert("Unavailable", "Account self-deletion is not available yet. Contact support if you need your account closed.") },
+      ],
     },
   ];
 
@@ -312,6 +376,13 @@ const styles = StyleSheet.create({
   },
   tabBody: { padding: spacing.lg },
   empty: { ...typography.bodyM, color: colors.textSecondary, textAlign: "center", marginTop: spacing.xl },
+  linkCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   sectionTitle: {
     ...typography.labelS,
     color: colors.textMuted,

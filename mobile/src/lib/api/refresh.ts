@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import axios from "axios";
 import { saveTokens } from "../api";
+import type { User } from "../../store/auth";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
@@ -26,4 +27,19 @@ export async function refreshAccessToken(): Promise<string | null> {
     }
   })();
   return refreshing;
+}
+
+/** Force refresh and return latest user (roles/subscription from DB). */
+export async function refreshAuthSession(): Promise<User | null> {
+  const refreshToken = await SecureStore.getItemAsync("refreshToken");
+  if (!refreshToken) return null;
+  try {
+    const { data } = await axios.post(`${API_URL}/api/v1/auth/refresh`, { refreshToken });
+    const tokens = data?.data;
+    if (!tokens?.accessToken) return null;
+    await saveTokens(tokens.accessToken, tokens.refreshToken ?? refreshToken);
+    return (tokens.user as User) ?? null;
+  } catch {
+    return null;
+  }
 }

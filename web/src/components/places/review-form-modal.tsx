@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Lock } from "lucide-react";
+import { X } from "lucide-react";
 import { createPlaceReview } from "@/lib/api/places";
 import { StarRatingInput } from "@/components/places/star-rating-input";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,6 @@ interface ReviewFormModalProps {
   onClose: () => void;
   placeId: string;
   placeName: string;
-  isPremium: boolean;
   canReview?: boolean;
 }
 
@@ -23,7 +22,6 @@ export function ReviewFormModal({
   onClose,
   placeId,
   placeName,
-  isPremium,
   canReview = true,
 }: ReviewFormModalProps) {
   const [rating, setRating] = useState(0);
@@ -91,21 +89,7 @@ export function ReviewFormModal({
             </div>
             <p className="text-sm text-text-secondary">{placeName}</p>
 
-            {!isPremium ? (
-              <div className="relative mt-6 overflow-hidden rounded-[12px] border border-border p-8">
-                <div className="space-y-3 blur-sm select-none">
-                  <StarRatingInput value={4} onChange={() => {}} />
-                  <div className="h-24 rounded bg-border" />
-                </div>
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface/80 p-6 text-center">
-                  <Lock className="h-8 w-8 text-accent" />
-                  <p className="mt-3 font-medium text-primary">Upgrade to Premium to write reviews</p>
-                  <Button className="mt-4" asChild>
-                    <a href="/subscription">View plans</a>
-                  </Button>
-                </div>
-              </div>
-            ) : !canReview ? (
+            {!canReview ? (
               <p className="mt-6 text-sm text-text-secondary">
                 Reviews are available after you visit a place through an Explore Next trip.
               </p>

@@ -9,11 +9,17 @@ import com.explorenext.booking.dto.response.PageResponse;
 import com.explorenext.booking.entity.*;
 import com.explorenext.booking.enums.BusBookingStatus;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.finance.checkout.BookingCheckoutService;
+import com.explorenext.booking.idempotency.BookingIdempotencyService;
+import com.explorenext.booking.platform.dto.CancellationResult;
+import com.explorenext.booking.platform.enums.PlatformEntityType;
+import com.explorenext.booking.platform.service.CancellationRefundService;
 import com.explorenext.booking.repository.BusBookingRepository;
 import com.explorenext.booking.repository.BusBookingSeatRepository;
 import com.explorenext.booking.security.SecurityUtils;
 import com.explorenext.booking.transport.fare.FareBreakdownResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
@@ -32,6 +38,9 @@ public class BusBookingService {
     private final BusTripService tripService;
     private final BusFareService fareService;
     private final BusMapper mapper;
+    private final BookingCheckoutService bookingCheckoutService;
+    private final BookingIdempotencyService bookingIdempotencyService;
+    private final ObjectProvider<CancellationRefundService> cancellationRefundService;
 
     public BusFareQuoteResponse quote(BusFareQuoteRequest req) {
         BusTrip trip = tripService.requireBookableTrip(req.getTripId());
@@ -42,6 +51,20 @@ public class BusBookingService {
     @Transactional
     public BusBookingResponse book(BusBookingRequest req) {
         UUID userId = SecurityUtils.currentUserId();
+        String idempotencyKey = bookingIdempotencyService.requireKey(req.getIdempotencyKey());
+        List<String> seatParts = req.getSeats() == null ? List.of() : req.getSeats().stream()
+                .map(s -> s.getSeatNumber() + ":" + s.getSeatClass() + ":" + s.getPassengerName())
+                .sorted()
+                .toList();
+        String fingerprint = BookingIdempotencyService.fingerprint(
+                req.getTripId(), seatParts, req.getBoardingPoint(), req.getDroppingPoint(),
+                req.getCouponCode());
+        var replayId = bookingIdempotencyService.findReplayBookingId(
+                userId, BookingIdempotencyService.OP_BUS_CREATE, idempotencyKey, fingerprint);
+        if (replayId.isPresent()) {
+            return responseWithCheckout(replayId.get(), userId);
+        }
+
         BusTrip trip = tripService.requireBookableTrip(req.getTripId());
         validateSeats(trip, req.getSeats());
 
@@ -64,7 +87,7 @@ public class BusBookingService {
                 .trip(trip)
                 .operator(trip.getOperator())
                 .partnerId(trip.getPartnerId())
-                .status(BusBookingStatus.CONFIRMED)
+                .status(BusBookingStatus.REQUESTED)
                 .boardingPoint(req.getBoardingPoint())
                 .droppingPoint(req.getDroppingPoint())
                 .passengerCount(req.getSeats().size())
@@ -83,7 +106,7 @@ public class BusBookingService {
                 .guestName(req.getGuestName())
                 .guestPhone(req.getGuestPhone())
                 .notes(req.getNotes())
-                .confirmedAt(Instant.now())
+                .confirmedAt(null)
                 .build();
 
         BusBooking saved = bookingRepository.save(booking);
@@ -103,7 +126,30 @@ public class BusBookingService {
         }
 
         trip.setAvailableSeats(trip.getAvailableSeats() - req.getSeats().size());
-        return mapper.toBooking(saved, seatEntities);
+
+        UUID winnerId = bookingIdempotencyService.recordOrReplay(
+                userId, BookingIdempotencyService.OP_BUS_CREATE, idempotencyKey,
+                fingerprint, PlatformEntityType.BUS, saved.getId());
+        if (!winnerId.equals(saved.getId())) {
+            seatRepository.deleteByBooking_Id(saved.getId());
+            trip.setAvailableSeats(trip.getAvailableSeats() + req.getSeats().size());
+            saved.setDeleted(true);
+            saved.setDeletedAt(Instant.now());
+            bookingRepository.save(saved);
+            return responseWithCheckout(winnerId, userId);
+        }
+
+        var checkout = bookingCheckoutService.startCheckout(PlatformEntityType.BUS, saved.getId(), userId);
+        saved = bookingRepository.findByIdAndDeletedFalse(saved.getId()).orElse(saved);
+        return mapper.toBooking(saved, seatEntities).toBuilder().checkout(checkout).build();
+    }
+
+    private BusBookingResponse responseWithCheckout(UUID bookingId, UUID userId) {
+        BusBooking booking = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        var seats = seatRepository.findByBooking_Id(bookingId);
+        var checkout = bookingCheckoutService.startCheckout(PlatformEntityType.BUS, bookingId, userId);
+        return mapper.toBooking(booking, seats).toBuilder().checkout(checkout).build();
     }
 
     public PageResponse<BusBookingResponse> myBookings(int page, int size) {
@@ -116,12 +162,42 @@ public class BusBookingService {
     @Transactional
     public BusBookingResponse cancel(UUID bookingId, String reason) {
         UUID userId = SecurityUtils.currentUserId();
-        BusBooking booking = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
+        BusBooking existing = bookingRepository.findByIdAndUserIdAndDeletedFalse(bookingId, userId)
                 .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsGuest(PlatformEntityType.BUS, bookingId, userId, reason);
+        BusBooking booking = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElse(existing);
+        return withRefund(mapper.toBooking(booking, seatRepository.findByBooking_Id(booking.getId())), result);
+    }
+
+    @Transactional
+    public boolean cancelInventoryOnly(UUID bookingId, String reason) {
+        return cancelInventoryOnly(bookingId, reason, false);
+    }
+
+    /**
+     * @param tripCascade when true (operator cancelled the whole trip), allow cancel even near/after
+     *                    departure for active seat-holding bookings; skip already terminal rows.
+     */
+    @Transactional
+    public boolean cancelInventoryOnly(UUID bookingId, String reason, boolean tripCascade) {
+        BusBooking booking = bookingRepository.findById(bookingId)
+                .filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (booking.getStatus() == BusBookingStatus.CANCELLED || booking.getStatus() == BusBookingStatus.REFUNDED) {
+            return false;
+        }
+        if (booking.getStatus() == BusBookingStatus.COMPLETED) {
+            if (tripCascade) {
+                return false;
+            }
+            throw new BookingException("Booking cannot be cancelled", HttpStatus.BAD_REQUEST);
+        }
         if (!booking.getStatus().occupiesSeats()) {
             throw new BookingException("Booking cannot be cancelled", HttpStatus.BAD_REQUEST);
         }
-        if (booking.getTrip().getDepartureAt().isBefore(Instant.now())) {
+        if (!tripCascade && booking.getTrip().getDepartureAt().isBefore(Instant.now())) {
             throw new BookingException("Cannot cancel after departure", HttpStatus.BAD_REQUEST);
         }
 
@@ -133,9 +209,20 @@ public class BusBookingService {
 
         seatRepository.deleteByBooking_Id(bookingId);
         BusTrip trip = booking.getTrip();
-        trip.setAvailableSeats(trip.getAvailableSeats() + seats);
+        trip.setAvailableSeats(Math.min(trip.getTotalSeats(), trip.getAvailableSeats() + seats));
+        return true;
+    }
 
-        return mapper.toBooking(booking, List.of());
+    @Transactional
+    public void markRefunded(UUID bookingId) {
+        BusBooking booking = bookingRepository.findById(bookingId)
+                .filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (booking.getStatus() == BusBookingStatus.REFUNDED) {
+            return;
+        }
+        booking.setStatus(BusBookingStatus.REFUNDED);
+        bookingRepository.save(booking);
     }
 
     public PageResponse<BusBookingResponse> partnerBookings(Partner partner, int page, int size) {
@@ -198,5 +285,17 @@ public class BusBookingService {
         if (seats.size() > trip.getAvailableSeats()) {
             throw new BookingException("Too many seats selected", HttpStatus.BAD_REQUEST);
         }
+    }
+
+    private BusBookingResponse withRefund(BusBookingResponse response, CancellationResult result) {
+        if (result == null) {
+            return response;
+        }
+        return response.toBuilder()
+                .refundId(result.getRefundId())
+                .refundStatus(result.getRefundStatus() != null ? result.getRefundStatus().name() : null)
+                .refundAmount(result.getRefundAmount())
+                .refundPolicyNote(result.getPolicyNote())
+                .build();
     }
 }

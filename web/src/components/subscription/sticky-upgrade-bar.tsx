@@ -7,9 +7,10 @@ interface StickyUpgradeBarProps {
   onUpgrade: () => void;
   loading?: boolean;
   hidden?: boolean;
+  label?: string;
 }
 
-export function StickyUpgradeBar({ onUpgrade, loading, hidden }: StickyUpgradeBarProps) {
+export function StickyUpgradeBar({ onUpgrade, loading, hidden, label }: StickyUpgradeBarProps) {
   if (hidden) return null;
 
   return (
@@ -20,7 +21,7 @@ export function StickyUpgradeBar({ onUpgrade, loading, hidden }: StickyUpgradeBa
           <p className="text-xs text-text-secondary">Unlock all features — ₹{PREMIUM_PRICE}/month</p>
         </div>
         <Button onClick={onUpgrade} disabled={loading} className="shrink-0">
-          {loading ? "Upgrading…" : "Upgrade Now"}
+          {label ?? (loading ? "Upgrading…" : "Upgrade Now")}
         </Button>
       </div>
     </div>

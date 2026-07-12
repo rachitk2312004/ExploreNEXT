@@ -21,4 +21,8 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     @Modifying
     @Query("UPDATE UserSession s SET s.active = false WHERE s.user = :user AND s.active = true")
     void deactivateAllByUser(User user);
+
+    @Modifying
+    @Query("UPDATE UserSession s SET s.active = false WHERE s.sessionId = :sessionId AND s.active = true")
+    void deactivateBySessionId(String sessionId);
 }

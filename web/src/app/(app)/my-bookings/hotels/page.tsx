@@ -16,6 +16,8 @@ import {
   type HotelBooking,
   type HotelBookingStatus,
 } from "@/lib/api/hotels";
+import { getRefundQuote } from "@/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "@/lib/refund-status";
 import { cn } from "@/lib/utils";
 import { CalendarCheck, Download, MessageCircle, Search, Star } from "lucide-react";
 
@@ -141,11 +143,27 @@ export default function MyHotelBookingsPage() {
   };
 
   const cancel = async (b: HotelBooking) => {
-    const reason = prompt("Reason for cancellation (optional)") ?? undefined;
-    if (!confirm("Cancel this booking? Any refund follows the hotel's policy.")) return;
     try {
-      await cancelMyHotelBooking(b.id, reason);
-      toast.success("Booking cancelled");
+      let confirmMsg = "Cancel this booking?";
+      try {
+        const quote = await getRefundQuote("HOTEL", b.id);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          if (refundable <= 0) {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`;
+          } else {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+          }
+        }
+      } catch {
+        confirmMsg = "Cancel this booking? Refund follows the hotel policy and is confirmed by the payment provider.";
+      }
+      const reason = prompt("Reason for cancellation (optional)") ?? undefined;
+      if (!confirm(confirmMsg)) return;
+      const res = await cancelMyHotelBooking(b.id, reason);
+      const updated = res.data;
+      toast.success(cancelToastMessage(updated ?? {}));
       await qc.invalidateQueries({ queryKey: ["my-hotel-bookings"] });
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel"));
@@ -229,6 +247,16 @@ export default function MyHotelBookingsPage() {
                   <Timeline b={b} />
                   {b.cancellationReason && (
                     <p className="mt-3 text-xs text-red-300">Reason: {b.cancellationReason}</p>
+                  )}
+                  {b.refundStatus && (
+                    <p className="mt-2 text-xs text-text-secondary">
+                      Refund: {formatRefundStatus(b.refundStatus)}
+                      {b.refundAmount != null && Number(b.refundAmount) > 0
+                        ? ` · ${b.currency} ${b.refundAmount}`
+                        : ""}
+                      {isConfirmedRefund(b.refundStatus) ? " (confirmed)" : ""}
+                      {b.refundPolicyNote ? ` — ${b.refundPolicyNote}` : ""}
+                    </p>
                   )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => downloadInvoice(b)}>

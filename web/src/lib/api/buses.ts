@@ -276,6 +276,10 @@ export interface BusBooking {
   completedAt?: string;
   cancelledAt?: string;
   createdAt?: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface PopularRoute {
@@ -390,6 +394,7 @@ export interface BusBookingPayload {
   guestName?: string;
   guestPhone?: string;
   notes?: string;
+  idempotencyKey?: string;
 }
 
 export interface BusSearchParams {
@@ -594,6 +599,13 @@ export async function uploadBusImage(operatorId: string, busId: string, file: Fi
   return data;
 }
 
+export async function deleteBusImage(operatorId: string, busId: string, imageId: string) {
+  const { data } = await bookingApi.delete<ApiResponse<null>>(
+    `/api/v1/partner/buses/${operatorId}/fleet/${busId}/images/${imageId}`
+  );
+  return data;
+}
+
 // ── Partner: routes ─────────────────────────────────────────────────────────
 
 export async function listRoutes(operatorId: string) {
@@ -628,8 +640,24 @@ export async function createTrips(operatorId: string, payload: BusTripUpsertPayl
   return data;
 }
 
+export interface BusTripCancellationResult {
+  trip: BusTrip;
+  bookingsFound: number;
+  bookingsCancelled: number;
+  alreadyCancelled: number;
+  refundsInitiated: number;
+  refundsConfirmed: number;
+  refundsPending: number;
+  refundsFailedOrReview: number;
+  failures: number;
+  message?: string;
+}
+
 export async function cancelTrip(operatorId: string, tripId: string) {
-  const { data } = await bookingApi.post<ApiResponse<BusTrip>>(`/api/v1/partner/buses/${operatorId}/trips/${tripId}/cancel`, {});
+  const { data } = await bookingApi.post<ApiResponse<BusTripCancellationResult>>(
+    `/api/v1/partner/buses/${operatorId}/trips/${tripId}/cancel`,
+    {},
+  );
   return data;
 }
 

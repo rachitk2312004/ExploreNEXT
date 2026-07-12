@@ -69,4 +69,14 @@ public interface HotelBookingRepository extends JpaRepository<HotelBooking, UUID
     long countByHotelIdAndStatusAndDeletedFalse(UUID hotelId, HotelBookingStatus status);
 
     long countByHotelIdAndDeletedFalse(UUID hotelId);
+
+    /** Partner calendar: bookings overlapping [from, to) on check-in/out dates. */
+    @Query("""
+            SELECT b FROM HotelBooking b
+            WHERE b.deleted = false AND b.partnerId = :partnerId
+              AND b.checkIn < :to AND b.checkOut > :from
+            """)
+    List<HotelBooking> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                              @Param("from") LocalDate from,
+                                              @Param("to") LocalDate to);
 }

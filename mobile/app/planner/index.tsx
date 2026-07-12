@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { createPlannerSession, planSession } from "../../src/lib/api/planner";
+import { getApiErrorMessage } from "../../src/lib/api/errors";
 import { Button, Input, Screen, ScreenHeader } from "../../src/components/ui";
 import { colors, spacing, typography } from "../../src/theme";
 
@@ -23,8 +24,8 @@ export default function PlannerHomeScreen() {
       const sessionId = created.data.id;
       await planSession(sessionId);
       router.push(`/planner/results/${sessionId}` as never);
-    } catch {
-      setError("Could not create plan. Please try again.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not create plan. Please try again."));
     } finally {
       setLoading(false);
     }

@@ -6,6 +6,7 @@ import { Sparkles, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createPlannerSession, planSession, EXAMPLE_PROMPTS } from "@/lib/api/planner";
 import { AiGenerationLoader } from "@/components/trips/ai-generation-loader";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { toast } from "sonner";
 
 export default function PlannerPage() {
@@ -25,8 +26,8 @@ export default function PlannerPage() {
       if (!sessionId) throw new Error("No session");
       await planSession(sessionId);
       router.push(`/planner/results/${sessionId}`);
-    } catch {
-      toast.error("Could not generate plan. Try again.");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not generate plan. Try again."));
       setLoading(false);
     }
   }

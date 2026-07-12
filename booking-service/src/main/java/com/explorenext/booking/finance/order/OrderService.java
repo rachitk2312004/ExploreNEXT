@@ -27,12 +27,17 @@ public class OrderService {
     private final FinanceOrderItemRepository itemRepository;
 
     @Transactional
-    public OrderResponse createOrder(PlatformEntityType type, UUID bookingId) {
-        orderRepository.findByEntityTypeAndBookingIdAndDeletedFalse(type, bookingId).ifPresent(o -> {
-            throw new BookingException("Order already exists for this booking", HttpStatus.CONFLICT);
-        });
+    public OrderResponse createOrder(PlatformEntityType type, UUID bookingId, UUID userId) {
+        // Idempotent: return existing order for the booking (safe for payment retries)
+        var existing = orderRepository.findByEntityTypeAndBookingIdAndDeletedFalse(type, bookingId);
+        if (existing.isPresent()) {
+            return getOrderForUser(existing.get().getId(), userId);
+        }
 
         PaymentSourceResolver.OrderQuote quote = sourceRegistry.quote(type, bookingId);
+        if (!quote.userId().equals(userId)) {
+            throw new BookingException("Not authorized for this booking", HttpStatus.FORBIDDEN);
+        }
         FinanceOrder order = FinanceOrder.builder()
                 .orderNumber(generateOrderNumber())
                 .entityType(type)
@@ -77,10 +82,24 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public OrderResponse getByBooking(PlatformEntityType type, UUID bookingId) {
+    public OrderResponse getOrderForUser(UUID id, UUID userId) {
+        FinanceOrder order = orderRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new BookingException("Order not found", HttpStatus.NOT_FOUND));
+        if (!order.getUserId().equals(userId)) {
+            throw new BookingException("Not authorized for this order", HttpStatus.FORBIDDEN);
+        }
+        List<FinanceOrderItem> items = itemRepository.findByOrderIdAndDeletedFalse(id);
+        return toResponse(order, items.stream()
+                .map(i -> new PaymentSourceResolver.LineItem(
+                        i.getLabel(), i.getQuantity(), i.getUnitPrice(), i.getAmount(), i.getItemType()))
+                .toList());
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getByBooking(PlatformEntityType type, UUID bookingId, UUID userId) {
         FinanceOrder order = orderRepository.findByEntityTypeAndBookingIdAndDeletedFalse(type, bookingId)
                 .orElseThrow(() -> new BookingException("Order not found", HttpStatus.NOT_FOUND));
-        return getOrder(order.getId());
+        return getOrderForUser(order.getId(), userId);
     }
 
     @Transactional
@@ -91,6 +110,32 @@ public class OrderService {
             return;
         }
         order.setStatus(FinanceOrderStatus.PAID);
+        orderRepository.save(order);
+    }
+
+    @Transactional
+    public void markRefunded(UUID orderId) {
+        FinanceOrder order = orderRepository.findByIdAndDeletedFalse(orderId).orElse(null);
+        if (order == null) {
+            return;
+        }
+        if (order.getStatus() == FinanceOrderStatus.REFUNDED) {
+            return;
+        }
+        order.setStatus(FinanceOrderStatus.REFUNDED);
+        orderRepository.save(order);
+    }
+
+    @Transactional
+    public void markCancelled(UUID orderId) {
+        FinanceOrder order = orderRepository.findByIdAndDeletedFalse(orderId).orElse(null);
+        if (order == null) {
+            return;
+        }
+        if (order.getStatus() == FinanceOrderStatus.PAID || order.getStatus() == FinanceOrderStatus.REFUNDED) {
+            return;
+        }
+        order.setStatus(FinanceOrderStatus.CANCELLED);
         orderRepository.save(order);
     }
 

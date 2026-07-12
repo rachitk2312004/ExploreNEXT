@@ -21,7 +21,7 @@ export function Navbar({ variant = "light" }: { variant?: "light" | "hero" }) {
   const onHero = variant === "hero";
 
   const handleLogout = () => {
-    logout(clearSession, () => router.push("/"));
+    void logout(clearSession, () => router.push("/"));
   };
 
   return (

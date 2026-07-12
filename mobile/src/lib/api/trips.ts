@@ -107,15 +107,36 @@ export interface TripDetail extends TripSummary {
   itinerary?: { totalDistanceKm: number; days: ItineraryDay[] };
   weather?: WeatherDay[];
   members?: TripMember[];
+  shareToken?: string;
 }
 
 export interface EmergencyLocation {
+  id?: string;
   name: string;
   distanceKm: number;
   phone?: string;
   locationType: string;
+  latitude?: number;
+  longitude?: number;
   lat?: number;
   lng?: number;
+  source?: string;
+  phoneVerified?: boolean;
+  address?: string;
+}
+
+export interface EmergencyHelpline {
+  name: string;
+  number: string;
+  countryCode?: string;
+  source?: string;
+}
+
+export interface EmergencySearchResult {
+  locations: EmergencyLocation[];
+  helplines: EmergencyHelpline[];
+  source?: string;
+  notice?: string;
 }
 
 export interface PageResult<T> {
@@ -187,7 +208,12 @@ export async function refreshWeather(tripId: string) {
 
 export async function getEmergency(tripId: string, type: EmergencyType) {
   const { data } = await tripClient.get(`/api/v1/trips/${tripId}/emergency`, { params: { type } });
-  return (data.data ?? []) as EmergencyLocation[];
+  return data.data as EmergencySearchResult;
+}
+
+export async function getEmergencyHelplines(tripId: string) {
+  const { data } = await tripClient.get(`/api/v1/trips/${tripId}/emergency/helplines`);
+  return (data.data ?? []) as EmergencyHelpline[];
 }
 
 export async function uploadMemberIdProof(tripId: string, memberId: string, uri: string, name: string, type: string) {

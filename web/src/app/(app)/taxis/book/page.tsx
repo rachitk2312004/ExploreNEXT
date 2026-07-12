@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { useAuthStore } from "@/store/auth-store";
 import { formatInr } from "@/lib/trips/format";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import {
   createTaxiBooking,
   estimateFare,
@@ -75,6 +77,7 @@ function BookForm() {
   const [estimate, setEstimate] = useState<FareEstimate | null>(null);
   const [estimating, setEstimating] = useState(false);
   const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const { data: detailRes, isLoading } = useQuery({
     queryKey: ["taxi-detail", operatorId],
@@ -120,7 +123,10 @@ function BookForm() {
     }
     setBooking(true);
     try {
-      await createTaxiBooking({
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-taxi-${operatorId}`);
+      }
+      const res = await createTaxiBooking({
         operatorId,
         requestedCategory: category,
         serviceType,
@@ -136,7 +142,13 @@ function BookForm() {
         couponCode: couponCode.trim() || undefined,
         guestName: guestName.trim() || undefined,
         guestPhone: guestPhone.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: "Taxi ride" });
+      }
+      attemptKeyRef.current = null;
       toast.success("Ride booked!");
       window.location.href = `/my-bookings/taxis`;
     } catch (e) {

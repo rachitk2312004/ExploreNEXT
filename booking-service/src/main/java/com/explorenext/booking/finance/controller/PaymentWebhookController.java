@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/finance/webhooks")
 @RequiredArgsConstructor
-@Tag(name = "Finance Webhooks", description = "Payment provider webhook endpoints (unsigned, provider-verified)")
+@Tag(name = "Finance Webhooks", description = "Payment provider webhooks. Signatures are verified per-provider (Razorpay HMAC, mock-sig for MOCK).")
 public class PaymentWebhookController {
 
     private final WebhookService webhookService;

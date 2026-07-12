@@ -20,6 +20,74 @@ public class AppProperties {
     private String internalServiceKey = "explorenext-internal-dev";
     /** Base URL of auth-service (used for internal user activation calls). */
     private String authServiceBaseUrl = "http://localhost:8080";
+    /** Base URL of notification-service (async push / inbox ingest). */
+    private String notificationServiceBaseUrl = "http://localhost:8085";
+    private NotificationOutboxProperties notificationOutbox = new NotificationOutboxProperties();
+    private AuthServiceProperties authService = new AuthServiceProperties();
+    private PaymentProperties payment = new PaymentProperties();
+
+    @Getter
+    @Setter
+    public static class NotificationOutboxProperties {
+        /** Poll interval for outbox relay (ms). */
+        private long pollMs = 5000;
+        private int maxAttempts = 8;
+        private int retentionDays = 7;
+        /**
+         * How long a PROCESSING claim stays exclusive without renewal.
+         * Active workers renew claimed_at during ingest; crashed workers stop renewing
+         * and another worker may reclaim after this window.
+         */
+        private long leaseSeconds = 60;
+        /** Optional stable worker id for claim_owner; defaults to hostname + short UUID. */
+        private String workerId;
+    }
+
+    @Getter
+    @Setter
+    public static class AuthServiceProperties {
+        private boolean entitlementCheckEnabled = true;
+        private long entitlementCacheTtlSeconds = 60;
+    }
+
+    @Getter
+    @Setter
+    public static class PaymentProperties {
+        /** Default gateway when the client omits provider (MOCK | RAZORPAY | STRIPE | PAYPAL). */
+        private String provider = "RAZORPAY";
+        /** Minutes a pending checkout may wait before auto-expiry and inventory release. */
+        private Integer checkoutTimeoutMinutes = 15;
+        private RazorpayProperties razorpay = new RazorpayProperties();
+        /** Partner withdrawal rail (DISABLED | MOCK | RAZORPAYX). MOCK is non-prod only. */
+        private PayoutProperties payout = new PayoutProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class PayoutProperties {
+        /**
+         * Active payout rail. Production must use DISABLED until a real rail is production-ready.
+         * MOCK / MOCK_BANK are refused at startup under the {@code prod} profile.
+         */
+        private String provider = "MOCK";
+    }
+
+    @Getter
+    @Setter
+    public static class RazorpayProperties {
+        private String keyId = "";
+        private String keySecret = "";
+        private String webhookSecret = "";
+
+        public boolean isConfigured() {
+            return keyId != null && !keyId.isBlank()
+                    && keySecret != null && !keySecret.isBlank();
+        }
+
+        public boolean isWebhookConfigured() {
+            return webhookSecret != null && !webhookSecret.isBlank();
+        }
+    }
 
     @Getter
     @Setter
@@ -107,5 +175,51 @@ public class AppProperties {
         private int partialRefundDaysBefore = 2;
         /** Percent refunded in the partial window (0-100). */
         private java.math.BigDecimal partialRefundPercent = new java.math.BigDecimal("50");
+        /** When true, stale PENDING/PROCESSING platform refunds are reconciled on a schedule. */
+        private boolean reconciliationEnabled = true;
+        /** Cron for refund reconciliation (default every 15 minutes). */
+        private String reconciliationCron = "0 */15 * * * *";
+        /** Age threshold before a PENDING/PROCESSING refund is considered stale. */
+        private int reconciliationStaleMinutes = 15;
+        /**
+         * When partner/operator/system cancels and the guest is not at fault,
+         * refund the full remaining captured amount (default true).
+         */
+        private boolean partnerFullCompensation = true;
+        private MobilityWindowProperties taxi = MobilityWindowProperties.minutes(60, 15, "50");
+        private MobilityWindowProperties bus = MobilityWindowProperties.hours(24, 6, "50");
+        private MobilityWindowProperties bike = MobilityWindowProperties.hours(24, 6, "50");
+        private MobilityWindowProperties car = MobilityWindowProperties.hours(24, 6, "50");
+    }
+
+    /**
+     * Time-window refund policy for mobility verticals.
+     * {@code unit} is {@code MINUTES} (taxi) or {@code HOURS} (bus/bike/car).
+     */
+    @Getter
+    @Setter
+    public static class MobilityWindowProperties {
+        private String unit = "HOURS";
+        private long fullRefundBefore = 24;
+        private long partialRefundBefore = 6;
+        private java.math.BigDecimal partialRefundPercent = new java.math.BigDecimal("50");
+
+        public static MobilityWindowProperties hours(long full, long partial, String percent) {
+            MobilityWindowProperties p = new MobilityWindowProperties();
+            p.unit = "HOURS";
+            p.fullRefundBefore = full;
+            p.partialRefundBefore = partial;
+            p.partialRefundPercent = new java.math.BigDecimal(percent);
+            return p;
+        }
+
+        public static MobilityWindowProperties minutes(long full, long partial, String percent) {
+            MobilityWindowProperties p = new MobilityWindowProperties();
+            p.unit = "MINUTES";
+            p.fullRefundBefore = full;
+            p.partialRefundBefore = partial;
+            p.partialRefundPercent = new java.math.BigDecimal(percent);
+            return p;
+        }
     }
 }

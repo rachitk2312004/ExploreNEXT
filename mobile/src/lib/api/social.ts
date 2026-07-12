@@ -166,11 +166,6 @@ export async function reportContent(payload: { entityType: string; entityId: str
   await socialClient.post("/api/v1/reports", payload);
 }
 
-export async function getUnreadNotificationCount() {
-  const { data } = await socialClient.get("/api/v1/notifications/unread-count");
-  return Number(data.data ?? 0);
-}
-
 export async function getAdminAnalytics(period = "DAYS_30") {
   const { data } = await socialClient.get("/api/v1/admin/analytics", { params: { period } });
   return data.data as AdminAnalytics;

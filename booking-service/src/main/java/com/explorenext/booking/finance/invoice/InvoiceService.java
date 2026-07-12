@@ -6,8 +6,11 @@ import com.explorenext.booking.finance.dto.response.InvoiceResponse;
 import com.explorenext.booking.finance.entity.FinanceInvoice;
 import com.explorenext.booking.finance.entity.FinanceOrder;
 import com.explorenext.booking.finance.enums.InvoiceStatus;
+import com.explorenext.booking.finance.entity.FinancePayment;
+import com.explorenext.booking.finance.enums.FinancePaymentStatus;
 import com.explorenext.booking.finance.repository.FinanceInvoiceRepository;
 import com.explorenext.booking.finance.repository.FinanceOrderRepository;
+import com.explorenext.booking.finance.repository.FinancePaymentRepository;
 import com.explorenext.booking.service.NotificationService;
 import com.explorenext.booking.enums.NotificationType;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +29,7 @@ import java.util.UUID;
 public class InvoiceService {
     private final FinanceInvoiceRepository invoiceRepository;
     private final FinanceOrderRepository orderRepository;
+    private final FinancePaymentRepository paymentRepository;
     private final NotificationService notificationService;
 
     @Transactional
@@ -39,7 +43,15 @@ public class InvoiceService {
                 .orElseThrow(() -> new BookingException("Order not found", HttpStatus.NOT_FOUND));
 
         String invoiceNumber = nextInvoiceNumber();
-        String pdfContent = buildHtml(order, invoiceNumber);
+        String paymentRef = paymentRepository.findByOrderIdAndDeletedFalse(orderId).stream()
+                .filter(p -> p.getStatus() == FinancePaymentStatus.CAPTURED
+                        || p.getStatus() == FinancePaymentStatus.PARTIALLY_REFUNDED
+                        || p.getStatus() == FinancePaymentStatus.REFUNDED)
+                .map(FinancePayment::getProviderPaymentId)
+                .filter(id -> id != null && !id.isBlank())
+                .findFirst()
+                .orElse(order.getOrderNumber());
+        String pdfContent = buildHtml(order, invoiceNumber, paymentRef);
 
         FinanceInvoice invoice = FinanceInvoice.builder()
                 .invoiceNumber(invoiceNumber)
@@ -70,8 +82,29 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
+    public InvoiceResponse getInvoiceForUser(UUID id, UUID userId) {
+        FinanceInvoice invoice = require(id);
+        if (!invoice.getUserId().equals(userId)) {
+            throw new BookingException("Not authorized for this invoice", HttpStatus.FORBIDDEN);
+        }
+        return toResponse(invoice);
+    }
+
+    @Transactional(readOnly = true)
     public String downloadPdf(UUID id) {
         FinanceInvoice invoice = require(id);
+        if (invoice.getPdfContent() == null) {
+            throw new BookingException("Invoice PDF not available", HttpStatus.NOT_FOUND);
+        }
+        return invoice.getPdfContent();
+    }
+
+    @Transactional(readOnly = true)
+    public String downloadPdfForUser(UUID id, UUID userId) {
+        FinanceInvoice invoice = require(id);
+        if (!invoice.getUserId().equals(userId)) {
+            throw new BookingException("Not authorized for this invoice", HttpStatus.FORBIDDEN);
+        }
         if (invoice.getPdfContent() == null) {
             throw new BookingException("Invoice PDF not available", HttpStatus.NOT_FOUND);
         }
@@ -104,13 +137,14 @@ public class InvoiceService {
         return prefix + String.format("%06d", seq);
     }
 
-    private static String buildHtml(FinanceOrder order, String invoiceNumber) {
+    private static String buildHtml(FinanceOrder order, String invoiceNumber, String paymentRef) {
         return """
                 <!DOCTYPE html>
                 <html><head><title>Invoice %s</title></head><body>
                 <h1>Tax Invoice</h1>
                 <p>Invoice: %s</p>
                 <p>Order: %s</p>
+                <p>Payment reference: %s</p>
                 <table border="1" cellpadding="6">
                 <tr><td>Subtotal</td><td>%s %s</td></tr>
                 <tr><td>Coupon discount</td><td>%s %s</td></tr>
@@ -120,7 +154,7 @@ public class InvoiceService {
                 </table>
                 </body></html>
                 """.formatted(
-                invoiceNumber, invoiceNumber, order.getOrderNumber(),
+                invoiceNumber, invoiceNumber, order.getOrderNumber(), paymentRef,
                 order.getCurrency(), order.getSubtotal(),
                 order.getCurrency(), order.getCouponAmount(),
                 order.getCurrency(), order.getPlatformFee(),

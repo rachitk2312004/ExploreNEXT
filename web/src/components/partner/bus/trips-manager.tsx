@@ -93,8 +93,21 @@ export function TripsManager({ operatorId }: Props) {
     if (!confirm(`Cancel trip ${trip.origin} → ${trip.destination} on ${new Date(trip.departureAt).toLocaleString()}?`)) return;
     setBusy(true);
     try {
-      await cancelTrip(operatorId, trip.id);
-      toast.success("Trip cancelled");
+      const res = await cancelTrip(operatorId, trip.id);
+      const cascade = res.data;
+      const summary =
+        cascade?.message ??
+        `Trip cancelled. ${cascade?.bookingsCancelled ?? 0} booking(s) cancelled` +
+          (cascade?.refundsPending || cascade?.refundsInitiated
+            ? "; eligible refunds are processing and confirm when the payment provider reports success."
+            : ".");
+      if ((cascade?.failures ?? 0) > 0 || (cascade?.refundsFailedOrReview ?? 0) > 0) {
+        toast.error(
+          `${summary} ${cascade?.failures ?? 0} booking(s) failed; ${cascade?.refundsFailedOrReview ?? 0} refund(s) need review.`,
+        );
+      } else {
+        toast.success(summary);
+      }
       await refetch();
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel trip"));

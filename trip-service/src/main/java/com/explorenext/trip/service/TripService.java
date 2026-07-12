@@ -5,6 +5,7 @@ import com.explorenext.trip.dto.response.*;
 import com.explorenext.trip.entity.*;
 import com.explorenext.trip.enums.TripStatus;
 import com.explorenext.trip.exception.TripException;
+import com.explorenext.trip.security.SecurityUtils;
 import com.explorenext.trip.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -20,6 +21,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class TripService {
+    private static final int FREE_SAVED_TRIPS_LIMIT = 3;
+
     private final TripRepository tripRepository;
     private final TripMemberRepository memberRepository;
     private final TripTransportRepository transportRepository;
@@ -32,6 +35,9 @@ public class TripService {
     public TripResponse create(UUID ownerId, CreateTripRequest req) {
         if (req.getEndDate().isBefore(req.getStartDate())) {
             throw new TripException("End date must be on or after start date", HttpStatus.BAD_REQUEST);
+        }
+        if (!SecurityUtils.isPremium()) {
+            enforceFreeTripLimit(ownerId);
         }
         Trip trip = Trip.builder()
                 .ownerUserId(ownerId)
@@ -50,6 +56,7 @@ public class TripService {
                 .budgetType(req.getBudgetType())
                 .memberCount(req.getMemberCount())
                 .preferenceSlugs(req.getPreferenceSlugs() != null ? new HashSet<>(req.getPreferenceSlugs()) : new HashSet<>())
+                .shareToken(UUID.randomUUID().toString().replace("-", ""))
                 .build();
 
         TripDestination dest = TripDestination.builder()
@@ -81,9 +88,13 @@ public class TripService {
         return PageResponse.from(p.map(tripMapper::toSummary));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public TripDetailResponse getDetail(UUID tripId, UUID ownerId) {
         Trip trip = loadOwned(tripId, ownerId);
+        if (trip.getShareToken() == null || trip.getShareToken().isBlank()) {
+            trip.setShareToken(UUID.randomUUID().toString().replace("-", ""));
+            trip = tripRepository.save(trip);
+        }
         BudgetAnalysisResponse budget = null;
         if (trip.getBudgetEstimation() != null) {
             budget = tripMapper.toBudget(trip.getBudgetEstimation(), trip);
@@ -136,6 +147,7 @@ public class TripService {
 
     @Transactional
     public TripResponse duplicate(UUID tripId, UUID ownerId) {
+        enforceFreeTripLimit(ownerId);
         Trip source = loadOwned(tripId, ownerId);
         Trip copy = Trip.builder()
                 .ownerUserId(ownerId)
@@ -179,9 +191,11 @@ public class TripService {
         Trip trip = loadOwned(tripId, ownerId);
         if (req.getSavedMemberId() != null) {
             SavedTripMember saved = savedMemberService.get(ownerId, req.getSavedMemberId());
+            UUID linkedUserId = req.getLinkedUserId() != null ? req.getLinkedUserId() : saved.getLinkedUserId();
             TripMember m = TripMember.builder()
                     .trip(trip)
                     .savedMemberId(saved.getId())
+                    .linkedUserId(linkedUserId)
                     .fullName(saved.getFullName())
                     .idProofType(saved.getIdProofType())
                     .idNumber(saved.getIdNumber())
@@ -195,6 +209,7 @@ public class TripService {
         }
         TripMember m = TripMember.builder()
                 .trip(trip)
+                .linkedUserId(req.getLinkedUserId())
                 .fullName(req.getFullName())
                 .idProofType(req.getIdProofType())
                 .idNumber(req.getIdNumber())
@@ -259,6 +274,15 @@ public class TripService {
         ItineraryResponse itinerary = itineraryDayRepository.findByTripIdAndDeletedFalseOrderByDayNumberAsc(trip.getId()).isEmpty()
                 ? null : tripMapper.toItinerary(trip);
         return tripMapper.toDetail(trip, null, itinerary);
+    }
+
+    private void enforceFreeTripLimit(UUID ownerId) {
+        long existing = tripRepository.countByOwnerUserIdAndDeletedFalse(ownerId);
+        if (existing >= FREE_SAVED_TRIPS_LIMIT) {
+            throw new TripException(
+                    "Free plan allows up to " + FREE_SAVED_TRIPS_LIMIT + " saved trips. Upgrade to Premium for unlimited trips.",
+                    HttpStatus.FORBIDDEN);
+        }
     }
 
     private Trip loadOwned(UUID tripId, UUID ownerId) {

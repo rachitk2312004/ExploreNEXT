@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { getCurrentUser, updateProfile } from "@/lib/api/users";
 import { useAuthStore } from "@/store/auth-store";
+import { isPremiumUser } from "@/lib/premium";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,7 +100,7 @@ export default function ProfileSettingsPage() {
     queryFn: () => getCurrentUser().then((r) => r.data),
   });
   const display = data ?? user;
-  const isPremium = display?.subscriptionType === "PREMIUM";
+  const premium = isPremiumUser(display);
 
   const [name, setName] = useState(display?.fullName ?? "");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -139,8 +140,9 @@ export default function ProfileSettingsPage() {
             {saving ? "Saving…" : "Save changes"}
           </Button>
         </div>
+        <SettingsRow icon={User} label="Complete profile & preferences" href="/profile/complete" />
         <SettingsRow icon={KeyRound} label="Change password" href="/forgot-password" />
-        <SettingsRow icon={Bell} label="Notification preferences" href="/profile/settings" />
+        <SettingsRow icon={Bell} label="Notification preferences" href="/profile/settings/notifications" />
       </SettingsGroup>
 
       <SettingsGroup label="Subscription">
@@ -149,7 +151,7 @@ export default function ProfileSettingsPage() {
           label="Manage plan"
           href="/subscription"
           trailing={
-            isPremium ? (
+            premium ? (
               <span className="mr-2 rounded-[var(--radius-pill)] bg-primary px-2 py-0.5 text-[10px] font-semibold text-white">
                 Premium
               </span>
@@ -160,7 +162,17 @@ export default function ProfileSettingsPage() {
       </SettingsGroup>
 
       <SettingsGroup label="Danger zone" labelClassName="text-danger">
-        <SettingsRow icon={Trash2} label="Delete account" danger trailing={<span className="text-sm font-medium text-danger">Delete</span>} />
+        <div className="border-b border-border px-6 py-4 last:border-0">
+          <div className="flex items-center gap-3">
+            <Trash2 className="h-5 w-5 text-text-muted" strokeWidth={1.75} />
+            <div>
+              <p className="text-sm font-medium text-text-primary">Delete account</p>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                Self-service deletion is not available. Contact support to close your account.
+              </p>
+            </div>
+          </div>
+        </div>
       </SettingsGroup>
     </div>
   );

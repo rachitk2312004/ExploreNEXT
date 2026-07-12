@@ -152,6 +152,10 @@ export interface HouseBooking {
   checkedOutAt?: string;
   holdExpiresAt?: string;
   createdAt?: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface HouseCalendarDay {
@@ -307,6 +311,7 @@ export async function createHouseBooking(payload: {
   guestName?: string;
   guestEmail?: string;
   notes?: string;
+  idempotencyKey?: string;
 }) {
   const { data } = await bookingApi.post<ApiResponse<HouseBooking>>("/api/v1/house-bookings", payload);
   return data;

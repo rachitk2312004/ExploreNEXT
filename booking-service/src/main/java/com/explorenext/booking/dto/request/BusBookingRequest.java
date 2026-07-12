@@ -27,4 +27,7 @@ public class BusBookingRequest {
     private String guestPhone;
     @Size(max = 1000)
     private String notes;
+    /** Client idempotency key to prevent duplicate bookings from retries. */
+    @Size(max = 100)
+    private String idempotencyKey;
 }

@@ -8,28 +8,45 @@ import com.explorenext.booking.finance.entity.FinanceSettlement;
 import com.explorenext.booking.finance.enums.SettlementStatus;
 import com.explorenext.booking.finance.repository.FinanceOrderRepository;
 import com.explorenext.booking.finance.repository.FinanceSettlementRepository;
+import com.explorenext.booking.finance.audit.FinanceAuditService;
 import com.explorenext.booking.finance.wallet.WalletService;
 import com.explorenext.booking.finance.entity.FinanceOrder;
+import com.explorenext.booking.enums.NotificationType;
+import com.explorenext.booking.repository.PartnerRepository;
+import com.explorenext.booking.service.NotificationService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SettlementService {
     private final FinanceSettlementRepository settlementRepository;
     private final FinanceOrderRepository orderRepository;
     private final WalletService walletService;
+    private final FinanceAuditService auditService;
+    private final NotificationService notificationService;
+    private final PartnerRepository partnerRepository;
 
     @Transactional
     public SettlementResponse scheduleFromPayment(FinancePayment payment) {
+        // Idempotent: never create a second settlement for the same order/payment
+        var existing = settlementRepository.findByOrderIdAndDeletedFalse(payment.getOrderId());
+        if (!existing.isEmpty()) {
+            return toResponse(existing.getFirst());
+        }
+
         FinanceOrder order = orderRepository.findByIdAndDeletedFalse(payment.getOrderId())
                 .orElseThrow(() -> new BookingException("Order not found", HttpStatus.NOT_FOUND));
 
@@ -57,11 +74,28 @@ public class SettlementService {
                 .partnerEarnings(partnerEarnings)
                 .status(SettlementStatus.PENDING)
                 .build();
-        settlement = settlementRepository.save(settlement);
+        FinanceSettlement saved = settlementRepository.save(settlement);
+        final String settlementNumber = saved.getSettlementNumber();
+        final String orderNumber = order.getOrderNumber();
+        final UUID bookingId = order.getBookingId();
+        final UUID partnerId = order.getPartnerId();
 
-        walletService.creditPending(order.getPartnerId(), partnerEarnings, order.getId(),
-                "Pending earnings for order " + order.getOrderNumber());
-        return toResponse(settlement);
+        walletService.creditPending(partnerId, partnerEarnings, order.getId(),
+                "Pending earnings for order " + orderNumber);
+        auditService.log(order.getUserId(), "SYSTEM", "SETTLEMENT_CREATED", "FinanceSettlement",
+                saved.getId(), Map.of(
+                        "orderId", order.getId().toString(),
+                        "partnerEarnings", partnerEarnings.toPlainString()));
+        // Notify the partner account (wallet owner), not the guest who paid.
+        partnerRepository.findById(partnerId).ifPresentOrElse(
+                partner -> notificationService.notifyPartner(
+                        partner.getUserId(),
+                        NotificationType.SETTLEMENT_COMPLETED,
+                        "Settlement scheduled",
+                        "Settlement " + settlementNumber + " created for order " + orderNumber,
+                        bookingId),
+                () -> log.warn("Settlement created but partner {} not found for notify", partnerId));
+        return toResponse(saved);
     }
 
     @Transactional
@@ -124,12 +158,43 @@ public class SettlementService {
 
     @Transactional
     public void reverseSettlement(UUID orderId) {
+        reverseSettlement(orderId, null);
+    }
+
+    /**
+     * Marks settlements failed and claws back partner wallet balances for the refunded amount.
+     * When {@code refundAmount} is null, the full partner earnings are clawed back.
+     */
+    @Transactional
+    public void reverseSettlement(UUID orderId, BigDecimal refundAmount) {
         settlementRepository.findByOrderIdAndDeletedFalse(orderId).forEach(s -> {
-            if (s.getStatus() == SettlementStatus.PENDING || s.getStatus() == SettlementStatus.SCHEDULED) {
+            if (s.getStatus() == SettlementStatus.FAILED) {
+                return;
+            }
+            boolean partial = refundAmount != null
+                    && s.getGrossAmount() != null
+                    && s.getGrossAmount().compareTo(BigDecimal.ZERO) > 0
+                    && refundAmount.compareTo(s.getGrossAmount()) < 0;
+
+            BigDecimal clawback = s.getPartnerEarnings();
+            if (partial) {
+                clawback = s.getPartnerEarnings()
+                        .multiply(refundAmount)
+                        .divide(s.getGrossAmount(), 2, java.math.RoundingMode.HALF_UP);
+            } else if (refundAmount != null) {
+                clawback = refundAmount.min(s.getPartnerEarnings());
+            }
+
+            walletService.debitForRefund(s.getPartnerId(), clawback, orderId,
+                    "Refund clawback for settlement " + s.getSettlementNumber());
+
+            if (!partial) {
                 s.setStatus(SettlementStatus.FAILED);
                 s.setHoldReason("Reversed due to refund");
-                settlementRepository.save(s);
+            } else {
+                s.setHoldReason("Partial refund " + refundAmount);
             }
+            settlementRepository.save(s);
         });
     }
 

@@ -15,8 +15,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnimatedPressable } from "../../../src/components/ui/AnimatedPressable";
 import { Button } from "../../../src/components/ui/Button";
-import { PREMIUM_FEATURES } from "../../../src/constants/subscription";
-import { getEmergency, getTrip, type EmergencyLocation, type EmergencyType } from "../../../src/lib/api/trips";
+import { PREMIUM_FEATURES, PREMIUM_PRICE } from "../../../src/constants/subscription";
+import {
+  getEmergency,
+  getTrip,
+  type EmergencyHelpline,
+  type EmergencyLocation,
+  type EmergencyType,
+} from "../../../src/lib/api/trips";
+import { getApiErrorMessage } from "../../../src/lib/api/errors";
+import { isPremiumUser } from "../../../src/lib/premium";
 import { useAuth } from "../../../src/store/auth";
 import { colors, radii, spacing, typography } from "../../../src/theme";
 
@@ -24,45 +32,58 @@ const CATEGORIES: { type: EmergencyType; label: string; emoji: string; bg: strin
   { type: "HOSPITAL", label: "Nearest Hospitals", emoji: "🏥", bg: colors.danger },
   { type: "POLICE", label: "Police Stations", emoji: "👮", bg: colors.primary },
   { type: "GARAGE", label: "Garages & Mechanics", emoji: "🔧", bg: colors.warning },
+  { type: "PHARMACY", label: "Pharmacies", emoji: "💊", bg: colors.accent },
 ];
-
-const DEFAULT_REGION = {
-  latitude: 32.2396,
-  longitude: 77.1887,
-  latitudeDelta: 0.08,
-  longitudeDelta: 0.08,
-};
 
 export default function EmergencyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const user = useAuth((s) => s.user);
-  const isPremium =
-    user?.subscriptionType === "PREMIUM" ||
-    user?.roles?.some((r) => r === "PREMIUM" || r === "SUBSCRIBED_USER");
+  const isPremium = isPremiumUser(user);
 
-  const [region, setRegion] = useState(DEFAULT_REGION);
+  const [region, setRegion] = useState<{
+    latitude: number;
+    longitude: number;
+    latitudeDelta: number;
+    longitudeDelta: number;
+  } | null>(null);
   const [category, setCategory] = useState<EmergencyType | null>(null);
   const [results, setResults] = useState<EmergencyLocation[]>([]);
+  const [helplines, setHelplines] = useState<EmergencyHelpline[]>([]);
+  const [notice, setNotice] = useState<string | undefined>();
+  const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
+  const [missingCoords, setMissingCoords] = useState(false);
 
   const loadCategory = useCallback(
     async (type: EmergencyType) => {
       if (!id || !isPremium) return;
       setCategory(type);
       setLoading(true);
+      setError(undefined);
+      setResults([]);
+      setHelplines([]);
+      setNotice(undefined);
       try {
         const trip = await getTrip(id);
-        if (trip.destinationLat && trip.destinationLng) {
+        if (trip.destinationLat != null && trip.destinationLng != null) {
+          setMissingCoords(false);
           setRegion({
             latitude: trip.destinationLat,
             longitude: trip.destinationLng,
             latitudeDelta: 0.06,
             longitudeDelta: 0.06,
           });
+        } else {
+          setMissingCoords(true);
+          setRegion(null);
         }
-        const list = await getEmergency(id, type);
-        setResults(list);
+        const search = await getEmergency(id, type);
+        setResults(search.locations ?? []);
+        setHelplines(search.helplines ?? []);
+        setNotice(search.notice);
+      } catch (err) {
+        setError(getApiErrorMessage(err, "Could not load emergency locations."));
       } finally {
         setLoading(false);
       }
@@ -70,25 +91,41 @@ export default function EmergencyScreen() {
     [id, isPremium]
   );
 
+  const coord = (r: EmergencyLocation) => ({
+    lat: r.latitude ?? r.lat,
+    lng: r.longitude ?? r.lng,
+  });
+
   return (
     <View style={styles.root}>
-      <MapView
-        style={styles.map}
-        region={region}
-        onRegionChangeComplete={setRegion}
-        userInterfaceStyle="dark"
-      >
-        {results.map((r, i) =>
-          r.lat != null && r.lng != null ? (
-            <Marker
-              key={`${r.name}-${i}`}
-              coordinate={{ latitude: r.lat, longitude: r.lng }}
-              title={r.name}
-              description={`${r.distanceKm.toFixed(1)} km`}
-            />
-          ) : null
-        )}
-      </MapView>
+      {region ? (
+        <MapView
+          style={styles.map}
+          region={region}
+          onRegionChangeComplete={setRegion}
+          userInterfaceStyle="dark"
+        >
+          {results.map((r, i) => {
+            const c = coord(r);
+            return c.lat != null && c.lng != null ? (
+              <Marker
+                key={`${r.name}-${i}`}
+                coordinate={{ latitude: c.lat, longitude: c.lng }}
+                title={r.name}
+                description={`${Number(r.distanceKm ?? 0).toFixed(1)} km`}
+              />
+            ) : null;
+          })}
+        </MapView>
+      ) : (
+        <View style={[styles.map, styles.mapPlaceholder]}>
+          <Text style={styles.mapPlaceholderText}>
+            {missingCoords
+              ? "Trip destination coordinates are required for the map."
+              : "Select a category to search nearby facilities."}
+          </Text>
+        </View>
+      )}
 
       <AnimatedPressable style={[styles.back, { top: insets.top + spacing.sm }]} onPress={() => router.back()}>
         <Ionicons name="chevron-back" size={24} color={colors.textInverse} />
@@ -106,37 +143,65 @@ export default function EmergencyScreen() {
             </Pressable>
           ))
         ) : (
-          <ScrollView style={{ maxHeight: 280 }}>
+          <ScrollView style={{ maxHeight: 320 }}>
             {loading ? (
               <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
+            ) : error ? (
+              <Text style={styles.errorText}>{error}</Text>
             ) : (
-              results.map((r, i) => (
-                <View key={i} style={styles.result}>
-                  <View style={styles.distBadge}>
-                    <Text style={typography.labelS}>{r.distanceKm.toFixed(1)} km</Text>
-                  </View>
-                  <Text style={typography.headingS}>{r.name}</Text>
-                  <Text style={typography.bodyS}>{r.locationType}</Text>
-                  <View style={styles.resultActions}>
-                    {r.phone ? (
-                      <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${r.phone}`)}>
-                        <Ionicons name="call" size={18} color={colors.textInverse} />
-                        <Text style={styles.actionLabel}>Call</Text>
-                      </Pressable>
-                    ) : null}
-                    {r.lat != null && r.lng != null ? (
+              <>
+                {results.length === 0 ? (
+                  <Text style={styles.emptyText}>No nearby results from the places provider.</Text>
+                ) : (
+                  results.map((r, i) => {
+                    const c = coord(r);
+                    return (
+                      <View key={r.id ?? `${r.name}-${i}`} style={styles.result}>
+                        <View style={styles.distBadge}>
+                          <Text style={typography.labelS}>{Number(r.distanceKm ?? 0).toFixed(1)} km</Text>
+                        </View>
+                        <Text style={typography.headingS}>{r.name}</Text>
+                        <Text style={typography.bodyS}>{r.locationType}</Text>
+                        {!r.phone ? (
+                          <Text style={styles.muted}>Phone not provided by places data</Text>
+                        ) : null}
+                        <View style={styles.resultActions}>
+                          {r.phone ? (
+                            <Pressable style={styles.callBtn} onPress={() => Linking.openURL(`tel:${r.phone}`)}>
+                              <Ionicons name="call" size={18} color={colors.textInverse} />
+                              <Text style={styles.actionLabel}>Call</Text>
+                            </Pressable>
+                          ) : null}
+                          {c.lat != null && c.lng != null ? (
+                            <Pressable
+                              style={styles.dirBtn}
+                              onPress={() => Linking.openURL(`https://maps.google.com/?q=${c.lat},${c.lng}`)}
+                            >
+                              <Text style={styles.actionLabel}>Directions</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+                {helplines.length > 0 ? (
+                  <View style={styles.helplineBox}>
+                    <Text style={styles.helplineTitle}>Official helplines</Text>
+                    {helplines.map((h) => (
                       <Pressable
-                        style={styles.dirBtn}
-                        onPress={() =>
-                          Linking.openURL(`https://maps.google.com/?q=${r.lat},${r.lng}`)
-                        }
+                        key={`${h.name}-${h.number}`}
+                        style={styles.helplineRow}
+                        onPress={() => Linking.openURL(`tel:${h.number}`)}
                       >
-                        <Text style={styles.actionLabel}>Directions</Text>
+                        <Text style={typography.bodyM}>{h.name}</Text>
+                        <Text style={styles.helplineNumber}>{h.number}</Text>
                       </Pressable>
-                    ) : null}
+                    ))}
+                    {notice ? <Text style={styles.muted}>{notice}</Text> : null}
                   </View>
-                </View>
-              ))
+                ) : null}
+              </>
             )}
             <Pressable onPress={() => setCategory(null)} style={{ marginTop: spacing.md }}>
               <Text style={{ color: colors.accent, ...typography.labelM }}>← Back to categories</Text>
@@ -157,8 +222,8 @@ export default function EmergencyScreen() {
               </Text>
             ))}
             <Button
-              label="Upgrade to Premium"
-              onPress={() => router.push("/profile/onboarding" as never)}
+              label={`Upgrade — ₹${PREMIUM_PRICE}/mo`}
+              onPress={() => router.push("/subscription" as never)}
               style={{ marginTop: spacing.xl, width: "100%" }}
             />
           </View>
@@ -171,6 +236,13 @@ export default function EmergencyScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.primary },
   map: { height: "55%", width: "100%" },
+  mapPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.xl,
+  },
+  mapPlaceholderText: { ...typography.bodyM, color: colors.textInverse, textAlign: "center" },
   back: {
     position: "absolute",
     left: spacing.lg,
@@ -230,6 +302,22 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
   },
   actionLabel: { ...typography.labelM, color: colors.textInverse },
+  errorText: { ...typography.bodyM, color: colors.danger, marginTop: spacing.md },
+  emptyText: { ...typography.bodyM, color: colors.textSecondary, marginTop: spacing.md },
+  muted: { ...typography.bodyS, color: colors.textMuted, marginTop: spacing.xs },
+  helplineBox: {
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceAlt,
+  },
+  helplineTitle: { ...typography.labelS, color: colors.textMuted, marginBottom: spacing.sm },
+  helplineRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: spacing.xs,
+  },
+  helplineNumber: { ...typography.labelM, color: colors.accent },
   gate: {
     flex: 1,
     alignItems: "center",

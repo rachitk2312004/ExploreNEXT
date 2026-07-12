@@ -1,13 +1,13 @@
 import { View, Text, Pressable } from "react-native";
 import { router } from "expo-router";
 import { useAuth } from "../../src/store/auth";
-import { clearTokens } from "../../src/lib/api";
+import { logoutCurrentSession } from "../../src/lib/api";
 
 export default function HomeScreen() {
   const user = useAuth((s) => s.user);
 
   const logout = async () => {
-    await clearTokens();
+    await logoutCurrentSession();
     useAuth.getState().setUser(null);
     router.replace("/(auth)/login");
   };

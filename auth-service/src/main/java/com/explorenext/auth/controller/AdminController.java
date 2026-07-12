@@ -36,16 +36,16 @@ public class AdminController {
 
     private final AdminService adminService;
 
-    @GetMapping("/partners/pending")
-    @Operation(summary = "List partners pending approval")
+    @GetMapping("/partner-profiles/pending")
+    @Operation(summary = "List legacy auth partner profiles pending approval")
     public ResponseEntity<ApiResponse<Page<PartnerProfile>>> listPendingPartners(
             @PageableDefault(size = 20) Pageable pageable) {
         Page<PartnerProfile> partners = adminService.listPendingPartners(pageable);
         return ResponseEntity.ok(ApiResponse.success("Pending partners retrieved", partners));
     }
 
-    @PutMapping("/partners/{partnerProfileId}/approval")
-    @Operation(summary = "Approve or reject a partner application")
+    @PutMapping("/partner-profiles/{partnerProfileId}/approval")
+    @Operation(summary = "Approve or reject a legacy auth partner profile")
     public ResponseEntity<ApiResponse<UserResponse>> approvePartner(
             @PathVariable UUID partnerProfileId,
             @Valid @RequestBody PartnerApprovalRequest request) {

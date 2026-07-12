@@ -25,6 +25,24 @@ app:
   place-service-base-url: http://localhost:8081
   open-weather-api-key:
   google-maps-api-key:
+  auth-service:
+    base-url: http://localhost:8080
+    entitlement-check-enabled: false
+    entitlement-cache-ttl-seconds: 60
+  ai:
+    provider: MOCK
+    timeout-ms: 5000
+    max-tokens: 512
+    openai:
+      api-key:
+      base-url: https://api.openai.com/v1
+      model: gpt-4o-mini
+  emergency:
+    provider: DISABLED
+    search-radius-meters: 5000
+    max-results: 5
+    cache-ttl-hours: 1
+    timeout-ms: 3000
   budget:
     food-per-person-per-day: 800
     stay-per-night-low: 1200

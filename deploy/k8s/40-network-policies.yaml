@@ -1,0 +1,101 @@
+# Network isolation for ExploreNEXT internal APIs.
+# /api/v1/internal/** must never be exposed via Ingress (it is not listed in 30-ingress.yaml).
+# These policies allow only peer microservices to reach auth-service on its pod network.
+#
+# Apply after core Deployments/Services exist:
+#   kubectl apply -f deploy/k8s/40-network-policies.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-service-internal-ingress
+  namespace: explorenext
+spec:
+  podSelector:
+    matchLabels:
+      app: auth-service
+  policyTypes: [Ingress]
+  ingress:
+    # Public auth/user/OAuth/webhook traffic from the ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Peer services calling Premium entitlement / internal user APIs
+    - from:
+        - podSelector:
+            matchLabels:
+              app: booking-service
+        - podSelector:
+            matchLabels:
+              app: trip-service
+        - podSelector:
+            matchLabels:
+              app: place-service
+        - podSelector:
+            matchLabels:
+              app: social-service
+        - podSelector:
+            matchLabels:
+              app: notification-service
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: notification-service-internal-ingress
+  namespace: explorenext
+spec:
+  podSelector:
+    matchLabels:
+      app: notification-service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8085
+    - from:
+        - podSelector:
+            matchLabels:
+              app: auth-service
+        - podSelector:
+            matchLabels:
+              app: booking-service
+        - podSelector:
+            matchLabels:
+              app: trip-service
+        - podSelector:
+            matchLabels:
+              app: social-service
+      ports:
+        - protocol: TCP
+          port: 8085
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-internal-from-external
+  namespace: explorenext
+  annotations:
+    description: >
+      Optional baseline: deny ingress to all pods from outside the namespace except
+      via the ingress controller. Peer services within the namespace remain open to
+      each other. Tighten further per-service as needed.
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx

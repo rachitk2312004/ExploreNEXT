@@ -1,5 +1,6 @@
 package com.explorenext.trip.service;
 
+import com.explorenext.trip.config.AppProperties;
 import com.explorenext.trip.dto.response.WeatherResponse;
 import com.explorenext.trip.entity.Trip;
 import com.explorenext.trip.entity.TripWeather;
@@ -7,14 +8,19 @@ import com.explorenext.trip.exception.TripException;
 import com.explorenext.trip.integration.OpenWeatherClient;
 import com.explorenext.trip.repository.TripRepository;
 import com.explorenext.trip.repository.TripWeatherRepository;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WeatherIntelligenceService {
@@ -22,12 +28,33 @@ public class WeatherIntelligenceService {
     private final TripWeatherRepository weatherRepository;
     private final OpenWeatherClient openWeatherClient;
     private final TripMapper tripMapper;
+    private final AppProperties appProperties;
+    private final Environment environment;
+
+    @PostConstruct
+    void validateProdWeatherConfig() {
+        if (!Arrays.asList(environment.getActiveProfiles()).contains("prod")) {
+            return;
+        }
+        String key = appProperties.getOpenWeatherApiKey();
+        if (key == null || key.isBlank()) {
+            log.warn("OPENWEATHER_API_KEY missing in production — weather endpoints return WEATHER_UNAVAILABLE");
+        } else {
+            log.info("Weather provider: OpenWeatherMap (API key configured)");
+        }
+    }
 
     @Transactional
     public List<WeatherResponse> refresh(UUID tripId, UUID ownerId) {
         Trip trip = loadTrip(tripId, ownerId);
-        double lat = trip.getDestinationLat() != null ? trip.getDestinationLat() : 28.6139;
-        double lng = trip.getDestinationLng() != null ? trip.getDestinationLng() : 77.2090;
+        if (trip.getDestinationLat() == null || trip.getDestinationLng() == null) {
+            throw new TripException(
+                    "Trip destination coordinates are required for weather",
+                    HttpStatus.BAD_REQUEST,
+                    "WEATHER_LOCATION_REQUIRED");
+        }
+        double lat = trip.getDestinationLat();
+        double lng = trip.getDestinationLng();
 
         weatherRepository.deleteByTripId(trip.getId());
         trip.getWeatherForecasts().clear();

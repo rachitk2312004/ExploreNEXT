@@ -11,6 +11,7 @@ interface ProfileHeaderProps {
   name: string;
   email?: string;
   subscriptionType: string;
+  subscriptionActive?: boolean;
   imageUrl?: string;
   stats: TravelStats;
 }
@@ -18,11 +19,12 @@ interface ProfileHeaderProps {
 export function ProfileHeader({
   name,
   email,
-  subscriptionType,
+  subscriptionType: _subscriptionType,
+  subscriptionActive,
   imageUrl,
   stats,
 }: ProfileHeaderProps) {
-  const isPremium = subscriptionType === "PREMIUM";
+  const isPremium = subscriptionActive === true;
   const initial = name.charAt(0).toUpperCase();
   const cover = CINEMATIC_DESTINATIONS[2].image;
   const level =

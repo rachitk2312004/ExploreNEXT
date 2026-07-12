@@ -6,30 +6,40 @@ import com.explorenext.booking.dto.response.*;
 import com.explorenext.booking.entity.*;
 import com.explorenext.booking.enums.*;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.platform.dto.CancellationResult;
+import com.explorenext.booking.platform.enums.PlatformEntityType;
+import com.explorenext.booking.platform.enums.RefundPolicyType;
+import com.explorenext.booking.platform.enums.RefundStatus;
+import com.explorenext.booking.platform.service.CancellationRefundService;
+import com.explorenext.booking.repository.BusBookingRepository;
 import com.explorenext.booking.repository.BusBookingSeatRepository;
 import com.explorenext.booking.repository.BusTripRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BusTripService {
     private final BusTripRepository tripRepository;
     private final BusBookingSeatRepository seatRepo;
+    private final BusBookingRepository bookingRepository;
     private final BusOperatorService operatorService;
     private final BusFleetService fleetService;
     private final BusRouteService routeService;
     private final BusMapper mapper;
     private final BusSeatLayoutHelper seatLayoutHelper;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<CancellationRefundService> cancellationRefundService;
 
     public List<BusTripResponse> listForOperator(Partner partner, UUID operatorId) {
         operatorService.requireOwned(partner, operatorId);
@@ -52,15 +62,102 @@ public class BusTripService {
         return List.of(mapper.toTrip(tripRepository.save(trip)));
     }
 
+    /**
+     * Cancels the trip and cascades to all active bookings via {@link CancellationRefundService}.
+     * Each booking is processed in its own transaction so one refund failure cannot roll back the batch.
+     */
     @Transactional
-    public BusTripResponse cancel(Partner partner, UUID operatorId, UUID tripId) {
+    public BusTripCancellationResponse cancel(Partner partner, UUID operatorId, UUID tripId) {
         BusTrip trip = requireTrip(partner, operatorId, tripId);
         if (trip.getStatus() == BusTripStatus.COMPLETED) {
             throw new BookingException("Cannot cancel a completed trip", HttpStatus.BAD_REQUEST);
         }
-        trip.setStatus(BusTripStatus.CANCELLED);
-        trip.setCancelledAt(Instant.now());
-        return mapper.toTrip(tripRepository.save(trip));
+
+        boolean tripAlreadyCancelled = trip.getStatus() == BusTripStatus.CANCELLED;
+        if (!tripAlreadyCancelled) {
+            trip.setStatus(BusTripStatus.CANCELLED);
+            trip.setCancelledAt(Instant.now());
+            trip = tripRepository.save(trip);
+        }
+
+        List<BusBooking> bookings = bookingRepository.findByTrip_IdAndDeletedFalse(tripId);
+        List<CancellationResult> results = new ArrayList<>();
+        int cancelled = 0;
+        int already = 0;
+        int failures = 0;
+
+        String reason = "[TRIP_CANCEL] Trip cancelled by operator";
+        CancellationRefundService refunds = cancellationRefundService.getObject();
+
+        for (BusBooking booking : bookings) {
+            if (booking.getStatus() == BusBookingStatus.CANCELLED
+                    || booking.getStatus() == BusBookingStatus.REFUNDED
+                    || booking.getStatus() == BusBookingStatus.COMPLETED) {
+                already++;
+                continue;
+            }
+            try {
+                CancellationResult result = refunds.cancelAsPartnerIsolated(
+                        PlatformEntityType.BUS,
+                        booking.getId(),
+                        partner.getUserId(),
+                        reason,
+                        RefundPolicyType.TRIP_CANCELLATION);
+                results.add(result);
+                if (result.isAlreadyCancelled()) {
+                    already++;
+                } else {
+                    cancelled++;
+                }
+            } catch (Exception ex) {
+                failures++;
+                log.warn("Trip cascade cancel failed tripId={} bookingId={}: {}",
+                        tripId, booking.getId(), ex.getMessage());
+            }
+        }
+
+        int refundsInitiated = 0;
+        int refundsConfirmed = 0;
+        int refundsPending = 0;
+        int refundsFailed = 0;
+        for (CancellationResult result : results) {
+            if (result.getRefundStatus() == null || result.getRefundStatus() == RefundStatus.NOT_REQUIRED) {
+                continue;
+            }
+            refundsInitiated++;
+            if (result.getRefundStatus() == RefundStatus.REFUNDED
+                    || result.getRefundStatus() == RefundStatus.PARTIALLY_REFUNDED
+                    || result.getRefundStatus() == RefundStatus.COMPLETED) {
+                refundsConfirmed++;
+            } else if (result.getRefundStatus() == RefundStatus.PROCESSING
+                    || result.getRefundStatus() == RefundStatus.PENDING) {
+                refundsPending++;
+            } else if (result.getRefundStatus() == RefundStatus.FAILED
+                    || result.getRefundStatus() == RefundStatus.MANUAL_REVIEW) {
+                refundsFailed++;
+            }
+        }
+
+        String message = tripAlreadyCancelled
+                ? "Trip already cancelled; cascade re-processed for remaining bookings. Refunds are confirmed only when the payment provider reports success."
+                : "Trip cancelled. Eligible refunds are processing; confirmation follows provider/webhook status.";
+
+        log.info("Bus trip cancel cascade tripId={} bookings={} cancelled={} already={} refundsInitiated={} failures={}",
+                tripId, bookings.size(), cancelled, already, refundsInitiated, failures);
+
+        return BusTripCancellationResponse.builder()
+                .trip(mapper.toTrip(trip))
+                .bookingsFound(bookings.size())
+                .bookingsCancelled(cancelled)
+                .alreadyCancelled(already)
+                .refundsInitiated(refundsInitiated)
+                .refundsConfirmed(refundsConfirmed)
+                .refundsPending(refundsPending)
+                .refundsFailedOrReview(refundsFailed)
+                .failures(failures)
+                .bookingResults(results)
+                .message(message)
+                .build();
     }
 
     public BusTripDetailResponse getTripDetail(UUID tripId) {

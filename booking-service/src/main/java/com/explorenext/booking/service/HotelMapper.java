@@ -201,4 +201,9 @@ public class HotelMapper {
                 .createdAt(b.getCreatedAt())
                 .build();
     }
+
+    public HotelBookingResponse toBooking(HotelBooking b, String hotelName, String roomName,
+                                          com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails checkout) {
+        return toBooking(b, hotelName, roomName).toBuilder().checkout(checkout).build();
+    }
 }

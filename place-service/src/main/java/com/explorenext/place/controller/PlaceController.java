@@ -66,8 +66,7 @@ public class PlaceController {
     public ResponseEntity<ApiResponse<ReviewResponse>> addReview(
             @PathVariable UUID placeId,
             @Valid @RequestBody CreateReviewRequest req) {
-        boolean premium = SecurityUtils.hasRole("SUBSCRIBED_USER");
-        var review = reviewService.create(placeId, req, SecurityUtils.currentUserId(), premium);
+        var review = reviewService.create(placeId, req, SecurityUtils.currentUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Review submitted for moderation", review));
     }
 }

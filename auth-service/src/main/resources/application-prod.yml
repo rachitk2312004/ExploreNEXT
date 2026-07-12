@@ -16,9 +16,9 @@ spring:
   data:
     redis:
       host: ${REDIS_HOST}
-      port: ${REDIS_PORT}
+      port: ${REDIS_PORT:6379}
       ssl:
-        enabled: ${REDIS_SSL_ENABLED:true}
+        enabled: ${REDIS_SSL_ENABLED:false}
   mail:
     host: ${MAIL_HOST}
     port: ${MAIL_PORT}
@@ -39,3 +39,10 @@ logging:
 server:
   error:
     include-stacktrace: never
+
+app:
+  rate-limit:
+    fail-closed: true
+  trusted-proxy:
+    enabled: ${TRUSTED_PROXY_ENABLED:true}
+    trusted-proxies: ${TRUSTED_PROXIES:10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1,::1}

@@ -69,7 +69,7 @@ export default function PrivacyPage() {
           items={[
             "Creating and managing your account",
             "Processing bookings and payments",
-            "Providing AI-powered trip recommendations personalised to your interests",
+            "Providing personalized trip recommendations based on your interests and inventory",
             "Sending booking confirmations, trip reminders, and service updates",
             "Displaying your reviews and community posts",
             "Preventing fraud, abuse, and security incidents",

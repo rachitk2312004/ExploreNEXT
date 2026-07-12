@@ -228,6 +228,10 @@ export interface CarBooking {
   returnedAt?: string;
   cancelledAt?: string;
   createdAt: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface CarDashboard {
@@ -349,6 +353,7 @@ export interface CarBookingPayload {
   guestPhone?: string;
   notes?: string;
   couponCode?: string;
+  idempotencyKey?: string;
 }
 
 export interface InspectionPayload {

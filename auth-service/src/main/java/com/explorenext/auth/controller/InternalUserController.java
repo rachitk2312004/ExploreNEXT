@@ -7,7 +7,9 @@ import com.explorenext.auth.dto.response.ApiResponse;
 import com.explorenext.auth.enums.PartnerStatus;
 import com.explorenext.auth.exception.AuthException;
 import com.explorenext.auth.exception.ErrorCode;
+import com.explorenext.auth.security.SecureSecretEquals;
 import com.explorenext.auth.service.AdminService;
+import com.explorenext.auth.subscription.SubscriptionLifecycleService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,6 +41,7 @@ public class InternalUserController {
 
     private final AdminService adminService;
     private final AppProperties appProperties;
+    private final SubscriptionLifecycleService lifecycleService;
 
     @PostMapping("/{userId}/activate")
     public ResponseEntity<ApiResponse<Void>> activate(
@@ -117,8 +120,17 @@ public class InternalUserController {
         return ResponseEntity.ok(ApiResponse.success("Password changed", null));
     }
 
+    @GetMapping("/{userId}/premium-entitlement")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> premiumEntitlement(
+            @PathVariable UUID userId,
+            @RequestHeader("X-Service-Key") String serviceKey) {
+        validateKey(serviceKey);
+        boolean entitled = lifecycleService.isUserPremiumEntitled(userId);
+        return ResponseEntity.ok(ApiResponse.success("Premium entitlement", Map.of("premiumEntitled", entitled)));
+    }
+
     private void validateKey(String key) {
-        if (!appProperties.getInternalServiceKey().equals(key)) {
+        if (!SecureSecretEquals.matches(appProperties.getInternalServiceKey(), key)) {
             throw new AuthException("Invalid or missing service key",
                     ErrorCode.AUTHENTICATION_ERROR, HttpStatus.UNAUTHORIZED);
         }

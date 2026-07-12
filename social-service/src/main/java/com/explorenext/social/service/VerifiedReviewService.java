@@ -4,6 +4,7 @@ import com.explorenext.social.dto.request.CreateVerifiedReviewRequest;
 import com.explorenext.social.dto.response.VerifiedReviewResponse;
 import com.explorenext.social.entity.VerifiedReview;
 import com.explorenext.social.enums.ReviewStatus;
+import com.explorenext.social.exception.PremiumAccess;
 import com.explorenext.social.exception.SocialException;
 import com.explorenext.social.repository.VerifiedReviewRepository;
 import com.explorenext.social.security.SecurityUtils;
@@ -26,9 +27,8 @@ public class VerifiedReviewService {
     @Transactional
     public VerifiedReviewResponse submit(UUID userId, CreateVerifiedReviewRequest request) {
         userStatusGuard.ensureActive(userId);
-        boolean premium = SecurityUtils.hasRole("SUBSCRIBED_USER") || SecurityUtils.hasRole("PREMIUM");
-        if (!premium) {
-            throw new SocialException("Premium subscription required for verified reviews", HttpStatus.FORBIDDEN);
+        if (!SecurityUtils.hasRole("SUBSCRIBED_USER")) {
+            throw PremiumAccess.required();
         }
         if (!bookingEligibilityClient.hasCompletedBooking(userId, request.getBookingId())) {
             throw new SocialException("Completed booking required for verified review", HttpStatus.FORBIDDEN);

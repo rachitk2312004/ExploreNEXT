@@ -76,7 +76,8 @@ public class BookingController {
             @PathVariable UUID id,
             @RequestHeader("X-User-Id") String userIdHeader,
             @RequestHeader(value = "X-Service-Key", required = false) String serviceKey) {
-        if (!appProperties.getInternalServiceKey().equals(serviceKey)) {
+        if (!com.explorenext.booking.security.SecureSecretEquals.matches(
+                appProperties.getInternalServiceKey(), serviceKey)) {
             throw new BookingException("Invalid service key", HttpStatus.FORBIDDEN);
         }
         UUID userId = UUID.fromString(userIdHeader);

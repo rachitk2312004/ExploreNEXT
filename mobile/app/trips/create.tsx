@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import Animated, {
   SlideInRight,
   SlideOutLeft,
@@ -38,11 +38,16 @@ import {
   addMember,
   createTrip,
   generateItinerary,
+  listTrips,
   saveTransport,
   type BudgetType,
   type IdProofType,
   type TransportType,
 } from "../../src/lib/api/trips";
+import { getApiErrorMessage } from "../../src/lib/api/errors";
+import { isPremiumUser } from "../../src/lib/premium";
+import { FREE_SAVED_TRIPS_LIMIT, PREMIUM_PRICE } from "../../src/constants/subscription";
+import { useAuth } from "../../src/store/auth";
 import {
   formatInr,
   formatInrInput,
@@ -60,6 +65,11 @@ type MemberDraft = {
 
 export default function CreateTripWizard() {
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const user = useAuth((s) => s.user);
+  const premium = isPremiumUser(user);
+  const wantAi = params.mode === "ai" || (!params.mode && premium);
+  const [useAi, setUseAi] = useState(wantAi && premium);
   const glow = useSharedValue(0.4);
   const [step, setStep] = useState(0);
   const [generating, setGenerating] = useState(false);
@@ -147,6 +157,29 @@ export default function CreateTripWizard() {
   const finish = async () => {
     setGenerating(true);
     try {
+      if (!premium) {
+        const existing = await listTrips();
+        if (existing.length >= FREE_SAVED_TRIPS_LIMIT) {
+          Toast.show({
+            type: "info",
+            text1: `Free plan allows ${FREE_SAVED_TRIPS_LIMIT} trips`,
+            text2: "Upgrade to Premium for unlimited trips",
+          });
+          router.push("/subscription" as never);
+          return;
+        }
+      }
+
+      if (useAi && !premium) {
+        Toast.show({
+          type: "info",
+          text1: "AI itineraries require Premium",
+          text2: "Save as a manual trip or upgrade",
+        });
+        setUseAi(false);
+        return;
+      }
+
       let id = tripId;
       if (!id) {
         const created = await createTrip({
@@ -171,14 +204,16 @@ export default function CreateTripWizard() {
         }
         await saveTransport(id, transports[0]);
       }
-      await generateItinerary(id);
+      if (useAi && premium) {
+        await generateItinerary(id);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace(`/trips/${id}` as never);
     } catch (e: unknown) {
       Toast.show({
         type: "error",
-        text1: "Could not generate itinerary",
-        text2: e instanceof Error ? e.message : "Try again",
+        text1: useAi ? "Could not generate itinerary" : "Could not save trip",
+        text2: getApiErrorMessage(e, "Try again"),
       });
     } finally {
       setGenerating(false);
@@ -200,6 +235,37 @@ export default function CreateTripWizard() {
         </Pressable>
       </View>
       <WizardProgress step={step} />
+
+      <View style={styles.modeRow}>
+        <Pressable
+          style={[styles.modeChip, !useAi && styles.modeChipOn]}
+          onPress={() => setUseAi(false)}
+        >
+          <Text style={[styles.modeText, !useAi && styles.modeTextOn]}>Manual</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.modeChip, useAi && styles.modeChipOn]}
+          onPress={() => {
+            if (!premium) {
+              Toast.show({
+                type: "info",
+                text1: "AI itineraries are Premium",
+                text2: `Upgrade for ₹${PREMIUM_PRICE}/mo`,
+              });
+              router.push("/subscription" as never);
+              return;
+            }
+            setUseAi(true);
+          }}
+        >
+          <Text style={[styles.modeText, useAi && styles.modeTextOn]}>AI Planner</Text>
+        </Pressable>
+      </View>
+      {!premium ? (
+        <Text style={styles.limitHint}>
+          Free: up to {FREE_SAVED_TRIPS_LIMIT} saved trips · AI locked
+        </Text>
+      ) : null}
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Animated.View key={step} entering={SlideInRight.duration(280)} exiting={SlideOutLeft.duration(200)}>
@@ -456,7 +522,9 @@ export default function CreateTripWizard() {
               </View>
               <AnimatedPressable onPress={finish} scaleTo={0.98}>
                 <Animated.View style={[styles.generateBtn, glowStyle]}>
-                  <Text style={styles.generateLabel}>Generate My Itinerary ✦</Text>
+                  <Text style={styles.generateLabel}>
+                    {useAi ? "Generate My Itinerary ✦" : "Save Manual Trip"}
+                  </Text>
                 </Animated.View>
               </AnimatedPressable>
             </>
@@ -477,6 +545,30 @@ export default function CreateTripWizard() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.bg },
+  modeRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+  },
+  modeChip: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: "center",
+    backgroundColor: colors.surface,
+  },
+  modeChipOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  modeText: { ...typography.labelM, color: colors.textPrimary },
+  modeTextOn: { color: colors.textInverse },
+  limitHint: {
+    ...typography.bodyS,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.xs,
+  },
   topBar: {
     flexDirection: "row",
     alignItems: "center",

@@ -38,6 +38,7 @@ export interface Payment {
   userId: string;
   provider: PaymentProviderType;
   providerPaymentId?: string;
+  providerOrderId?: string;
   amount: number;
   currency: string;
   status: FinancePaymentStatus;
@@ -45,6 +46,12 @@ export interface Payment {
   capturedAt?: string;
   refundedAmount: number;
   createdAt: string;
+  /** Public Razorpay key id for Checkout */
+  checkoutKey?: string;
+  receipt?: string;
+  /** Amount in paise for Razorpay Checkout */
+  amountMinor?: number;
+  failureReason?: string;
 }
 
 export interface Invoice {
@@ -157,16 +164,62 @@ export interface Coupon {
 
 // ── Guest ──────────────────────────────────────────────────────────────
 
+export async function getRefundQuote(entityType: PlatformEntityType, bookingId: string) {
+  const { data } = await bookingApi.get<ApiResponse<RefundQuote>>("/api/v1/refunds/quote", {
+    params: { entityType, bookingId },
+  });
+  return data;
+}
+
+export interface RefundQuote {
+  bookingId: string;
+  userId: string;
+  partnerId?: string;
+  currency: string;
+  paidAmount: number | string;
+  refundableAmount: number | string;
+  policyNote: string;
+}
+
 export async function createFinanceOrder(entityType: PlatformEntityType, bookingId: string) {
   const { data } = await bookingApi.post<ApiResponse<Order>>("/api/v1/finance/orders", { entityType, bookingId });
   return data;
 }
 
-export async function initiatePayment(orderId: string, provider: PaymentProviderType = "MOCK", paymentMethod = "CARD") {
+export async function initiatePayment(orderId: string, paymentMethod = "CARD") {
   const idempotencyKey = `pay-${orderId}-${Date.now()}`;
   const { data } = await bookingApi.post<ApiResponse<Payment>>("/api/v1/finance/payments", {
-    orderId, provider, paymentMethod, idempotencyKey,
+    orderId,
+    paymentMethod,
+    idempotencyKey,
   });
+  return data;
+}
+
+export async function verifyPayment(payload: {
+  paymentId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}) {
+  const { data } = await bookingApi.post<ApiResponse<Payment>>("/api/v1/finance/payments/verify", payload);
+  return data;
+}
+
+export async function cancelPayment(paymentId: string) {
+  const { data } = await bookingApi.post<ApiResponse<Payment>>(`/api/v1/finance/payments/${paymentId}/cancel`);
+  return data;
+}
+
+export async function retryPayment(paymentId: string) {
+  const { data } = await bookingApi.post<ApiResponse<Payment>>(`/api/v1/finance/payments/${paymentId}/retry`);
+  return data;
+}
+
+export async function getOrderByBooking(entityType: PlatformEntityType, bookingId: string) {
+  const { data } = await bookingApi.get<ApiResponse<Order>>(
+    `/api/v1/finance/orders/by-booking?entityType=${entityType}&bookingId=${bookingId}`
+  );
   return data;
 }
 

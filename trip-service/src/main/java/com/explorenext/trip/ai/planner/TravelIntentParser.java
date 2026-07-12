@@ -2,9 +2,9 @@ package com.explorenext.trip.ai.planner;
 
 import com.explorenext.trip.ai.enums.AccommodationPreference;
 import com.explorenext.trip.ai.prompts.PromptTemplates;
-import com.explorenext.trip.ai.providers.MockAiProvider;
 import com.explorenext.trip.ai.spi.AiCompletionRequest;
 import com.explorenext.trip.ai.spi.AiProviderRegistry;
+import com.explorenext.trip.exception.TripException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 public class TravelIntentParser {
     private static final Pattern JSON_BLOCK = Pattern.compile("```(?:json)?\\s*([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
 
-    private final MockAiProvider mockAiProvider;
+    private final RuleBasedIntentExtractor ruleBasedIntentExtractor;
     private final AiProviderRegistry providerRegistry;
     private final ObjectMapper objectMapper;
 
@@ -50,22 +50,27 @@ public class TravelIntentParser {
                     1024));
             TravelIntent enhanced = parseFromAiResponse(response);
             return merge(ruleBased, enhanced);
+        } catch (TripException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("AI intent enhancement failed, using rule-based parse: {}", e.getMessage());
-            return ruleBased;
+            log.warn("AI intent enhancement produced an invalid response: {}", e.getMessage());
+            throw new TripException(
+                    "AI provider returned an invalid response",
+                    org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "AI_INVALID_RESPONSE");
         }
     }
 
     TravelIntent parseWithRules(String rawPrompt) {
         String lower = rawPrompt.toLowerCase(Locale.ROOT);
-        String destination = mockAiProvider.extractDestination(lower);
-        BigDecimal budget = mockAiProvider.extractBudget(lower);
-        int days = mockAiProvider.extractDays(lower);
-        int groupSize = mockAiProvider.extractGroupSize(lower);
-        AccommodationPreference accommodation = mockAiProvider.extractAccommodation(lower);
-        Set<String> transport = mockAiProvider.extractTransport(lower);
-        List<String> activities = mockAiProvider.extractActivities(lower);
-        List<String> landmarks = mockAiProvider.extractLandmarks(lower, destination);
+        String destination = ruleBasedIntentExtractor.extractDestination(lower);
+        BigDecimal budget = ruleBasedIntentExtractor.extractBudget(lower);
+        int days = ruleBasedIntentExtractor.extractDays(lower);
+        int groupSize = ruleBasedIntentExtractor.extractGroupSize(lower);
+        AccommodationPreference accommodation = ruleBasedIntentExtractor.extractAccommodation(lower);
+        Set<String> transport = ruleBasedIntentExtractor.extractTransport(lower);
+        List<String> activities = ruleBasedIntentExtractor.extractActivities(lower);
+        List<String> landmarks = ruleBasedIntentExtractor.extractLandmarks(lower, destination);
 
         LocalDate start = extractStartDate(rawPrompt).orElse(LocalDate.now().plusWeeks(2));
         LocalDate end = start.plusDays(Math.max(days, 1) - 1);
@@ -78,21 +83,44 @@ public class TravelIntentParser {
     TravelIntent parseFromAiResponse(String response) throws JsonProcessingException {
         String json = extractJson(response);
         JsonNode node = objectMapper.readTree(json);
-        String destination = textOr(node, "destination", "Manali");
-        BigDecimal budget = node.has("budget") ? new BigDecimal(node.get("budget").asText()) : new BigDecimal("25000");
-        LocalDate start = parseDate(node, "startDate", LocalDate.now().plusWeeks(2));
-        LocalDate end = parseDate(node, "endDate", start.plusDays(2));
-        int groupSize = node.path("groupSize").asInt(2);
-        int durationDays = node.path("durationDays").asInt((int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1);
-        AccommodationPreference accommodation = AccommodationPreference.valueOf(
-                node.path("accommodationPreference").asText("ANY"));
+        if (!node.isObject()) {
+            throw new IllegalArgumentException("AI response JSON is not an object");
+        }
+        String destination = textOr(node, "destination", null);
+        if (destination == null || destination.isBlank()) {
+            throw new IllegalArgumentException("AI response missing destination");
+        }
+        BigDecimal budget = node.has("budget") && !node.get("budget").isNull()
+                ? new BigDecimal(node.get("budget").asText())
+                : null;
+        LocalDate start = parseDate(node, "startDate", null);
+        LocalDate end = parseDate(node, "endDate", start != null ? start.plusDays(2) : null);
+        int groupSize = node.path("groupSize").asInt(0);
+        int durationDays = node.path("durationDays").asInt(0);
+        AccommodationPreference accommodation = AccommodationPreference.ANY;
+        if (node.hasNonNull("accommodationPreference")) {
+            accommodation = AccommodationPreference.valueOf(node.get("accommodationPreference").asText("ANY"));
+        }
         Set<String> transport = new LinkedHashSet<>();
         node.path("transportPreferences").forEach(n -> transport.add(n.asText()));
         List<String> activities = new ArrayList<>();
         node.path("activities").forEach(n -> activities.add(n.asText()));
         List<String> landmarks = new ArrayList<>();
         node.path("landmarks").forEach(n -> landmarks.add(n.asText()));
-        return new TravelIntent(destination, budget, start, end, groupSize, durationDays, accommodation, transport, activities, landmarks);
+        if (durationDays <= 0 && start != null && end != null) {
+            durationDays = (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
+        }
+        return new TravelIntent(
+                destination,
+                budget,
+                start,
+                end,
+                groupSize,
+                durationDays,
+                accommodation,
+                transport,
+                activities,
+                landmarks);
     }
 
     public String toJson(TravelIntent intent) {

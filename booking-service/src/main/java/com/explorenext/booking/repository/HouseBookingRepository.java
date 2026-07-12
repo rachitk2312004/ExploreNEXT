@@ -45,4 +45,13 @@ public interface HouseBookingRepository extends JpaRepository<HouseBooking, UUID
     long countByHouseIdAndStatusAndDeletedFalse(UUID houseId, HotelBookingStatus status);
 
     long countByHouseIdAndDeletedFalse(UUID houseId);
+
+    @Query("""
+            SELECT b FROM HouseBooking b
+            WHERE b.deleted = false AND b.partnerId = :partnerId
+              AND b.checkIn < :to AND b.checkOut > :from
+            """)
+    List<HouseBooking> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                              @Param("from") LocalDate from,
+                                              @Param("to") LocalDate to);
 }

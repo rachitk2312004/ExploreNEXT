@@ -42,24 +42,68 @@ export async function getHotelDetail(id: string) {
   return data;
 }
 
-export async function createHotelBooking(payload: {
-  hotelId: string;
+export async function quoteHotelRoom(payload: {
   roomId: string;
   checkIn: string;
   checkOut: string;
   rooms: number;
   guests: number;
-  guestName?: string;
-  guestEmail?: string;
+  extraBeds?: number;
   couponCode?: string;
 }) {
-  const { data } = await bookingClient.post<ApiResponse<{ id: string }>>("/api/v1/hotel-bookings", payload);
+  const { data } = await bookingClient.post<ApiResponse<Record<string, unknown>>>("/api/v1/hotels/quote", payload);
   return data;
 }
 
+/** Matches HotelBookingRequest — no hotelId field. */
+export async function createHotelBooking(payload: {
+  roomId: string;
+  checkIn: string;
+  checkOut: string;
+  rooms: number;
+  guests: number;
+  extraBeds?: number;
+  guestName?: string;
+  guestEmail?: string;
+  couponCode?: string;
+  notes?: string;
+  idempotencyKey?: string;
+}) {
+  const { data } = await bookingClient.post<
+    ApiResponse<{ id: string; status?: string; checkout?: import("../checkout").PaymentCheckoutDetails }>
+  >("/api/v1/hotel-bookings", payload);
+  return data;
+}
+
+export interface HotelBooking {
+  id: string;
+  status: string;
+  hotelName?: string;
+  listingName?: string;
+  checkIn?: string;
+  checkOut?: string;
+  currency?: string;
+  totalAmount?: number;
+  amount?: number;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
+}
+
+/** Backend lists the current user's bookings on GET /hotel-bookings (no /mine). */
 export async function listMyHotelBookings(page = 0, size = 20) {
-  const { data } = await bookingClient.get<ApiResponse<PageResult<unknown>>>(
-    `/api/v1/hotel-bookings/mine?page=${page}&size=${size}`
+  const { data } = await bookingClient.get<ApiResponse<PageResult<HotelBooking>>>(
+    "/api/v1/hotel-bookings",
+    { params: { page, size } }
+  );
+  return data;
+}
+
+export async function cancelMyHotelBooking(id: string, reason?: string) {
+  const { data } = await bookingClient.post<ApiResponse<HotelBooking>>(
+    `/api/v1/hotel-bookings/${id}/cancel`,
+    { reason }
   );
   return data;
 }

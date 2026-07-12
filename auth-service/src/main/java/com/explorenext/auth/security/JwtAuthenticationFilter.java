@@ -1,5 +1,6 @@
 package com.explorenext.auth.security;
 
+import com.explorenext.auth.service.AccessSessionRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +23,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final CustomUserDetailsService userDetailsService;
+    private final AccessSessionRegistry accessSessionRegistry;
 
     @Override
     protected void doFilterInternal(
@@ -31,8 +33,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = resolveToken(request);
         if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)) {
+            String sessionId = jwtTokenProvider.getSessionIdFromToken(token);
+            if (sessionId == null || !accessSessionRegistry.isActive(sessionId)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             String email = jwtTokenProvider.getEmailFromToken(token);
             UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+            if (!userDetails.isEnabled()) {
+                // Inactive or unverified users must not authenticate with an existing JWT.
+                filterChain.doFilter(request, response);
+                return;
+            }
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

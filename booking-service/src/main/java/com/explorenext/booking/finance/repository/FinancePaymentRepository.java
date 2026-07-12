@@ -25,7 +25,15 @@ public interface FinancePaymentRepository extends JpaRepository<FinancePayment, 
     Optional<FinancePayment> findByProviderAndProviderPaymentIdAndDeletedFalse(
             PaymentProviderType provider, String providerPaymentId);
 
+    Optional<FinancePayment> findByProviderAndProviderOrderIdAndDeletedFalse(
+            PaymentProviderType provider, String providerOrderId);
+
     Optional<FinancePayment> findByIdAndDeletedFalse(UUID id);
+
+    Page<FinancePayment> findByStatusAndDeletedFalseOrderByCreatedAtDesc(
+            FinancePaymentStatus status, Pageable pageable);
+
+    Page<FinancePayment> findByDeletedFalseOrderByCreatedAtDesc(Pageable pageable);
 
     Page<FinancePayment> findByUserIdAndDeletedFalseOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 

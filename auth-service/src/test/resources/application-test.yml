@@ -20,6 +20,11 @@ spring:
   mail:
     host: localhost
     port: 3025
+    username: test@example.com
+    properties:
+      mail:
+        smtp:
+          from: test@example.com
   security:
     oauth2:
       client:
@@ -33,6 +38,15 @@ spring:
 
 app:
   frontend-url: http://localhost:3000
+  dev:
+    auto-verify-email: false
+  razorpay:
+    reconciliation-enabled: false
+  rate-limit:
+    enabled: true
+    fail-closed: false
+  trusted-proxy:
+    enabled: false
   google:
     client-id: test-google-client-id
     client-secret: test-secret

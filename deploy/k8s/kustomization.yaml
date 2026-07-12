@@ -8,6 +8,7 @@ resources:
   - 22-trip.yaml
   - 23-booking.yaml
   - 24-social.yaml
+  - 25-notification.yaml
   - 30-ingress.yaml
 # Apply with:  kubectl apply -k deploy/k8s
 # Managed Postgres/Redis/Mongo are assumed (RDS/ElastiCache/Atlas). For an all-in-cluster

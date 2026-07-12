@@ -1,20 +1,31 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { createHotelBooking, getHotelDetail, type HotelDetail } from "../../lib/api/hotels";
 import {
-  createVerticalBooking,
+  createHouseBooking,
   getVerticalDetail,
+  MOBILE_QUICK_BOOKABLE,
   type VerticalPath,
 } from "../../lib/api/verticals";
+import { settleBookingPayment } from "../../lib/booking-checkout-flow";
+import { newBookingIdempotencyKey } from "../../lib/booking-idempotency";
 import { formatInr } from "../../lib/trips/format";
 import { colors, radii, spacing, typography } from "../../theme";
 import { Button, Screen, ScreenHeader, Skeleton } from "../ui";
 import type { BrowseVertical } from "./VerticalBrowseScreen";
 import { PropertyMap } from "../maps/PropertyMap";
 import { trackRecentlyViewed } from "../../lib/recently-viewed";
+
+const FORM_BOOKABLE: ReadonlySet<BrowseVertical> = new Set([
+  "hostels",
+  "taxis",
+  "buses",
+  "bikes",
+  "cars",
+]);
 
 function pickImage(data: Record<string, unknown>): string | undefined {
   if (typeof data.thumbnailUrl === "string") return data.thumbnailUrl;
@@ -31,7 +42,7 @@ function pickImage(data: Record<string, unknown>): string | undefined {
 }
 
 function pickPrice(data: Record<string, unknown>): number | undefined {
-  const keys = ["startingPrice", "basePrice", "price", "totalPrice"];
+  const keys = ["startingPrice", "basePrice", "price", "totalPrice", "baseFare", "seaterFare", "fullDayRate", "dailyRate"];
   for (const key of keys) {
     const val = data[key];
     if (typeof val === "number") return val;
@@ -46,9 +57,41 @@ function pickRating(data: Record<string, unknown>): number | undefined {
   return undefined;
 }
 
+function flattenDetail(vertical: BrowseVertical, record: Record<string, unknown>): Record<string, unknown> {
+  if (vertical === "hotels" && record.hotel && typeof record.hotel === "object") {
+    return { ...(record.hotel as object), rooms: record.rooms, images: record.images } as Record<string, unknown>;
+  }
+  if (vertical === "hostels" && record.hostel && typeof record.hostel === "object") {
+    return { ...(record.hostel as object), dorms: record.dorms, privateRooms: record.privateRooms, images: record.images } as Record<string, unknown>;
+  }
+  if (vertical === "taxis" && record.operator && typeof record.operator === "object") {
+    return { ...(record.operator as object), vehicles: record.vehicles } as Record<string, unknown>;
+  }
+  if (vertical === "buses" && record.trip && typeof record.trip === "object") {
+    return { ...(record.trip as object), seats: record.seats } as Record<string, unknown>;
+  }
+  return record;
+}
+
+function defaultStayDates() {
+  const checkIn = new Date();
+  checkIn.setDate(checkIn.getDate() + 7);
+  const checkOut = new Date(checkIn);
+  checkOut.setDate(checkOut.getDate() + 2);
+  return {
+    checkIn: checkIn.toISOString().slice(0, 10),
+    checkOut: checkOut.toISOString().slice(0, 10),
+  };
+}
+
 export function VerticalDetailScreen({ vertical }: { vertical: BrowseVertical }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const listingId = Array.isArray(id) ? id[0] : id;
+  const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
+
+  const canQuickBook = MOBILE_QUICK_BOOKABLE.has(vertical);
+  const canFormBook = FORM_BOOKABLE.has(vertical);
 
   const { data, isLoading } = useQuery({
     queryKey: ["market-detail", vertical, listingId],
@@ -65,16 +108,12 @@ export function VerticalDetailScreen({ vertical }: { vertical: BrowseVertical })
   });
 
   const handleBook = useCallback(async () => {
-    if (!listingId || !data) return;
+    if (!listingId || !data || !canQuickBook || booking) return;
+    setBooking(true);
     try {
-      const checkIn = new Date();
-      checkIn.setDate(checkIn.getDate() + 7);
-      const checkOut = new Date(checkIn);
-      checkOut.setDate(checkOut.getDate() + 2);
-      const dates = {
-        checkIn: checkIn.toISOString().slice(0, 10),
-        checkOut: checkOut.toISOString().slice(0, 10),
-      };
+      const dates = defaultStayDates();
+      let checkout: import("../../lib/checkout").PaymentCheckoutDetails | undefined;
+      let bookingStatus: string | undefined;
 
       if (vertical === "hotels") {
         const hotel = data as HotelDetail;
@@ -83,39 +122,74 @@ export function VerticalDetailScreen({ vertical }: { vertical: BrowseVertical })
           Alert.alert("Unavailable", "No rooms available for this hotel.");
           return;
         }
-        await createHotelBooking({
-          hotelId: listingId,
+        if (!attemptKeyRef.current) {
+          attemptKeyRef.current = newBookingIdempotencyKey(`mobile-hotel-${roomId}`);
+        }
+        const res = await createHotelBooking({
           roomId,
           ...dates,
           rooms: 1,
           guests: 2,
+          idempotencyKey: attemptKeyRef.current,
         });
-      } else {
-        await createVerticalBooking(vertical, {
-          listingId,
+        checkout = res.data?.checkout;
+        bookingStatus = res.data?.status;
+      } else if (vertical === "houses") {
+        if (!attemptKeyRef.current) {
+          attemptKeyRef.current = newBookingIdempotencyKey(`mobile-house-${listingId}`);
+        }
+        const res = await createHouseBooking({
+          houseId: listingId,
           ...dates,
-          guests: 1,
+          guests: 2,
+          idempotencyKey: attemptKeyRef.current,
         });
+        checkout = res.data?.checkout;
+        bookingStatus = res.data?.status;
       }
 
-      Alert.alert("Booking created", "Your booking has been created successfully.", [
-        { text: "OK" },
-        { text: "Payments", onPress: () => router.push("/profile/finance" as never) },
-      ]);
+      await settleBookingPayment({ checkout, status: bookingStatus });
+      attemptKeyRef.current = null;
     } catch {
       Alert.alert("Booking failed", "Could not create booking. Please try again.");
+    } finally {
+      setBooking(false);
     }
-  }, [data, listingId, vertical]);
+  }, [booking, canQuickBook, data, listingId, vertical]);
 
   const record = (data ?? {}) as Record<string, unknown>;
-  const name = typeof record.name === "string" ? record.name : "Listing";
-  const city = typeof record.city === "string" ? record.city : "";
-  const description = typeof record.description === "string" ? record.description : undefined;
-  const imageUrl = pickImage(record);
-  const price = pickPrice(record);
-  const rating = pickRating(record);
-  const lat = typeof record.latitude === "number" ? record.latitude : typeof record.lat === "number" ? record.lat : undefined;
-  const lng = typeof record.longitude === "number" ? record.longitude : typeof record.lng === "number" ? record.lng : undefined;
+  const display = flattenDetail(vertical, record);
+
+  const name =
+    typeof display.name === "string"
+      ? display.name
+      : typeof display.operatorName === "string"
+        ? display.operatorName
+        : "Listing";
+  const city =
+    typeof display.city === "string"
+      ? display.city
+      : typeof display.baseCity === "string"
+        ? display.baseCity
+        : typeof display.origin === "string" && typeof display.destination === "string"
+          ? `${display.origin} → ${display.destination}`
+          : "";
+  const description = typeof display.description === "string" ? display.description : undefined;
+  const imageUrl = pickImage(display);
+  const price = pickPrice(display);
+  const rating = pickRating(display);
+  const lat =
+    typeof display.latitude === "number"
+      ? display.latitude
+      : typeof display.lat === "number"
+        ? display.lat
+        : undefined;
+  const lng =
+    typeof display.longitude === "number"
+      ? display.longitude
+      : typeof display.lng === "number"
+        ? display.lng
+        : undefined;
 
   useEffect(() => {
     if (!listingId || !data) return;
@@ -149,19 +223,28 @@ export function VerticalDetailScreen({ vertical }: { vertical: BrowseVertical })
             <View style={styles.body}>
               {city ? <Text style={styles.city}>{city}</Text> : null}
               <View style={styles.metaRow}>
-                {price != null ? (
-                  <Text style={styles.price}>{formatInr(price)}</Text>
-                ) : null}
-                {rating != null ? (
-                  <Text style={styles.rating}>★ {rating.toFixed(1)}</Text>
-                ) : null}
+                {price != null ? <Text style={styles.price}>{formatInr(price)}</Text> : null}
+                {rating != null ? <Text style={styles.rating}>★ {rating.toFixed(1)}</Text> : null}
               </View>
               {description ? <Text style={styles.description}>{description}</Text> : null}
               <PropertyMap lat={lat} lng={lng} title={name} />
             </View>
           </ScrollView>
           <View style={styles.footer}>
-            <Button label="Book now" onPress={() => void handleBook()} />
+            {canQuickBook ? (
+              <Button
+                label={booking ? "Booking…" : "Book now"}
+                onPress={() => void handleBook()}
+                disabled={booking}
+              />
+            ) : canFormBook && listingId ? (
+              <Button
+                label="Continue to book"
+                onPress={() => router.push(`/${vertical}/book?id=${listingId}` as never)}
+              />
+            ) : (
+              <Button label="Booking unavailable" disabled onPress={() => undefined} />
+            )}
           </View>
         </>
       )}

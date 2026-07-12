@@ -53,7 +53,9 @@ class BookingServiceTest {
         props.getBooking().setLockTtlMinutes(15);
         props.getBooking().setLockKeyPrefix("booking:lock:");
         lockService = new BookingLockService(new InMemoryDistributedLockClient(), props);
-        mapper = new BookingMapper();
+        AuthInternalClient authInternalClient = mock(AuthInternalClient.class);
+        lenient().when(authInternalClient.getUserSummary(any())).thenReturn(null);
+        mapper = new BookingMapper(authInternalClient);
         bookingService = new BookingService(bookingRepository, inventoryRepository, availabilityRepository,
                 paymentRepository, lockService, mapper, notificationService, availabilitySyncService);
     }
@@ -101,51 +103,19 @@ class BookingServiceTest {
     }
 
     @Test
-    void confirm_releasesLockAndSetsConfirmed() {
+    void confirm_isRetiredAndDoesNotConfirmWithoutFinance() {
         UUID userId = UUID.randomUUID();
         UUID bookingId = UUID.randomUUID();
-        Inventory inventory = activeInventory(UUID.randomUUID());
-        Booking booking = Booking.builder()
-                .userId(userId)
-                .status(BookingStatus.PENDING)
-                .totalAmount(new BigDecimal("5000"))
-                .checkIn(Instant.parse("2026-06-01T10:00:00Z"))
-                .checkOut(Instant.parse("2026-06-03T10:00:00Z"))
-                .lockKey(lockService.lockKey(inventory.getId()))
-                .build();
-        booking.setId(bookingId);
-        lockService.acquireLock(inventory.getId(), userId);
-        BookingItem item = BookingItem.builder()
-                .booking(booking)
-                .inventory(inventory)
-                .quantity(1)
-                .unitPrice(new BigDecimal("5000"))
-                .subtotal(new BigDecimal("5000"))
-                .slotStart(booking.getCheckIn())
-                .slotEnd(booking.getCheckOut())
-                .build();
-        booking.getItems().add(item);
-
-        when(bookingRepository.findByIdAndDeletedFalse(bookingId)).thenReturn(Optional.of(booking));
-        when(availabilityRepository.findAvailableSlots(any(), any(), any(), anyInt()))
-                .thenReturn(List.of(InventoryAvailability.builder()
-                        .inventory(inventory)
-                        .slotStart(item.getSlotStart())
-                        .slotEnd(item.getSlotEnd())
-                        .totalUnits(5)
-                        .bookedUnits(0)
-                        .build()));
-        when(availabilityRepository.findByInventoryIdAndDeletedFalseOrderBySlotStartAsc(any()))
-                .thenReturn(List.of());
-        when(bookingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         ConfirmBookingRequest confirmReq = new ConfirmBookingRequest();
         confirmReq.setPaymentMethod("CARD");
         confirmReq.setTransactionRef("TXN1");
-        BookingResponse response = bookingService.confirm(bookingId, confirmReq, userId);
 
-        assertThat(response.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
-        assertThat(lockService.isLocked(inventory.getId())).isFalse();
+        assertThatThrownBy(() -> bookingService.confirm(bookingId, confirmReq, userId))
+                .isInstanceOf(BookingException.class)
+                .hasMessageContaining("Direct booking confirmation is disabled");
+        verify(bookingRepository, never()).save(any());
+        verify(paymentRepository, never()).save(any());
     }
 
     @Test

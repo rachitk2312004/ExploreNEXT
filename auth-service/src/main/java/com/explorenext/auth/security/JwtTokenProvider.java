@@ -28,7 +28,7 @@ public class JwtTokenProvider {
 
     private final AppProperties appProperties;
 
-    public String generateAccessToken(UserPrincipal principal, String sessionId) {
+    public String generateAccessToken(UserPrincipal principal, String sessionId, boolean premiumEntitled) {
         Instant now = Instant.now();
         Instant expiry = now.plusMillis(appProperties.getJwt().getAccessExpirationMs());
 
@@ -40,6 +40,7 @@ public class JwtTokenProvider {
                 .subject(principal.getId().toString())
                 .claim("email", principal.getEmail())
                 .claim("roles", roles)
+                .claim("premiumEntitled", premiumEntitled)
                 .claim("sessionId", sessionId);
 
         // Partner claims — omitted from tokens for non-partner users to keep payloads small.

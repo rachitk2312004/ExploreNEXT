@@ -106,6 +106,7 @@ public class TripController {
     }
 
     @PostMapping("/{tripId}/itinerary/generate")
+    @PreAuthorize("hasRole('SUBSCRIBED_USER')")
     public ResponseEntity<ApiResponse<ItineraryResponse>> generateItinerary(
             @PathVariable UUID tripId,
             @Valid @RequestBody(required = false) GenerateItineraryRequest req) {
@@ -143,6 +144,7 @@ public class TripController {
     }
 
     @PostMapping("/{tripId}/budget/recalculate")
+    @PreAuthorize("hasRole('SUBSCRIBED_USER')")
     public ResponseEntity<ApiResponse<BudgetAnalysisResponse>> recalculateBudget(@PathVariable UUID tripId) {
         return ResponseEntity.ok(ApiResponse.success("Budget recalculated",
                 tripService.recalculateBudget(tripId, SecurityUtils.currentUserId())));
@@ -162,11 +164,19 @@ public class TripController {
 
     @GetMapping("/{tripId}/emergency")
     @PreAuthorize("hasRole('SUBSCRIBED_USER')")
-    public ResponseEntity<ApiResponse<List<EmergencyLocationResponse>>> emergency(
+    public ResponseEntity<ApiResponse<EmergencySearchResponse>> emergency(
             @PathVariable UUID tripId,
             @RequestParam EmergencyLocationType type) {
         return ResponseEntity.ok(ApiResponse.success("Emergency locations",
                 emergencyService.findNearby(tripId, SecurityUtils.currentUserId(), type)));
+    }
+
+    @GetMapping("/{tripId}/emergency/helplines")
+    @PreAuthorize("hasRole('SUBSCRIBED_USER')")
+    public ResponseEntity<ApiResponse<List<EmergencyHelplineResponse>>> emergencyHelplines(
+            @PathVariable UUID tripId) {
+        return ResponseEntity.ok(ApiResponse.success("Official emergency helplines",
+                emergencyService.helplines(tripId, SecurityUtils.currentUserId())));
     }
 
     @PostMapping(value = "/{tripId}/members/{memberId}/id-proof", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

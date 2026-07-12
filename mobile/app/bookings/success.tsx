@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, Share } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LottieView from "lottie-react-native";
@@ -16,6 +16,21 @@ export default function BookingSuccessScreen() {
   }>();
 
   const displayTitle = title ? decodeURIComponent(title) : "Your stay";
+  const invalidId = !bookingId || bookingId === "demo" || bookingId === "DEMO-BOOKING";
+
+  if (invalidId) {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + spacing.xxxl, paddingBottom: insets.bottom + spacing.xl }]}>
+        <Text style={styles.title}>Booking not found</Text>
+        <Text style={[typography.bodyM, { color: "rgba(255,255,255,0.85)", textAlign: "center", marginTop: spacing.md }]}>
+          Complete checkout to see a confirmation.
+        </Text>
+        <View style={{ width: "100%", marginTop: spacing.xxxl }}>
+          <Button label="My bookings" onPress={() => router.replace("/bookings/history" as never)} />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.xxxl, paddingBottom: insets.bottom + spacing.xl }]}>
@@ -38,7 +53,13 @@ export default function BookingSuccessScreen() {
         {formatInr(Number(amount) || 0)}
       </Text>
       <View style={{ width: "100%", marginTop: spacing.xxxl, gap: spacing.md }}>
-        <Button label="Download Confirmation" variant="secondary" onPress={() => {}} />
+        <Button
+          label="Copy booking id"
+          variant="secondary"
+          onPress={() => {
+            if (bookingId) void Share.share({ message: `ExploreNEXT booking ${bookingId}` });
+          }}
+        />
         <Button
           label="Back to Itinerary"
           onPress={() =>

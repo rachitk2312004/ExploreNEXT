@@ -55,6 +55,8 @@ springdoc:
 
 app:
   frontend-url: ${APP_FRONTEND_URL:http://localhost:3000}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   max-login-attempts: ${MAX_LOGIN_ATTEMPTS:5}
   account-lock-duration-minutes: ${ACCOUNT_LOCK_DURATION_MINUTES:30}
   email-verification-expiration-hours: ${EMAIL_VERIFICATION_EXPIRATION_HOURS:24}
@@ -80,3 +82,68 @@ app:
     success-redirect-path: /oauth/callback
     failure-redirect-path: /oauth/error
   internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  notification-service-base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:8085}
+  notification-outbox:
+    poll-ms: ${NOTIFICATION_OUTBOX_POLL_MS:5000}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
+    retention-days: ${NOTIFICATION_OUTBOX_RETENTION_DAYS:7}
+    lease-seconds: ${NOTIFICATION_OUTBOX_LEASE_SECONDS:60}
+    worker-id: ${NOTIFICATION_OUTBOX_WORKER_ID:}
+  admin-bootstrap:
+    enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    full-name: ${ADMIN_BOOTSTRAP_FULL_NAME:Platform Admin}
+  razorpay:
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    plan-id: ${RAZORPAY_PLAN_ID:}
+    plan-name: ${RAZORPAY_PLAN_NAME:ExploreNEXT Premium}
+    plan-amount-paise: ${RAZORPAY_PLAN_AMOUNT_PAISE:49900}
+    currency: ${RAZORPAY_CURRENCY:INR}
+    reconciliation-enabled: ${RAZORPAY_RECONCILIATION_ENABLED:true}
+    reconciliation-cron: ${RAZORPAY_RECONCILIATION_CRON:0 20 */6 * * *}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    # Omit fail-closed to auto: fail-closed in prod, fail-open otherwise.
+    login:
+      ip-limit: ${RATE_LIMIT_LOGIN_IP:10}
+      account-limit: ${RATE_LIMIT_LOGIN_ACCOUNT:5}
+      window-seconds: ${RATE_LIMIT_LOGIN_WINDOW:60}
+    register:
+      ip-limit: ${RATE_LIMIT_REGISTER_IP:5}
+      account-limit: 0
+      window-seconds: 60
+    verify-email:
+      ip-limit: 10
+      account-limit: 10
+      window-seconds: 60
+    resend-verification:
+      ip-limit: 3
+      account-limit: 3
+      window-seconds: 300
+    forgot-password:
+      ip-limit: 5
+      account-limit: 3
+      window-seconds: 300
+    reset-password:
+      ip-limit: 10
+      account-limit: 0
+      window-seconds: 60
+    oauth-exchange:
+      ip-limit: 20
+      account-limit: 5
+      window-seconds: 60
+    oauth-google:
+      ip-limit: 20
+      account-limit: 0
+      window-seconds: 60
+    refresh:
+      ip-limit: 60
+      account-limit: 0
+      window-seconds: 60
+  trusted-proxy:
+    # Only honor X-Forwarded-For / X-Real-IP when the peer is a known LB/ingress.
+    enabled: ${TRUSTED_PROXY_ENABLED:false}
+    trusted-proxies: ${TRUSTED_PROXIES:127.0.0.1,::1}

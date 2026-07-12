@@ -1,5 +1,6 @@
 package com.explorenext.auth.entity;
 
+import com.explorenext.auth.enums.SubscriptionStatus;
 import com.explorenext.auth.enums.SubscriptionType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,4 +45,32 @@ public class Subscription extends BaseEntity {
     private String paymentProvider;
 
     private String externalSubscriptionId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private SubscriptionStatus status = SubscriptionStatus.FREE;
+
+    private String razorpayPlanId;
+
+    private Instant currentPeriodStart;
+
+    private Instant currentPeriodEnd;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean cancelAtPeriodEnd = false;
+
+    private String lastRazorpayPaymentId;
+
+    /** Razorpay subscription id while checkout is in progress (not yet verified). */
+    private String pendingCheckoutSubscriptionId;
+
+    /** Last known Razorpay provider status (e.g. active, halted). */
+    private String providerStatus;
+
+    /**
+     * End of the billing period last applied from Razorpay — used to reject stale/out-of-order webhooks.
+     */
+    private Instant lastSyncedPeriodEnd;
 }

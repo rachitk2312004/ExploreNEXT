@@ -8,6 +8,11 @@ export interface Payment {
   currency: string;
   status: string;
   provider: string;
+  providerPaymentId?: string;
+  providerOrderId?: string;
+  checkoutKey?: string;
+  receipt?: string;
+  amountMinor?: number;
   createdAt: string;
 }
 
@@ -76,20 +81,46 @@ export async function validateCoupon(code: string, subtotal: number) {
 }
 
 export async function createFinanceOrder(entityType: string, bookingId: string) {
-  const { data } = await bookingClient.post<ApiResponse<{ id: string }>>("/api/v1/finance/orders", {
-    entityType,
-    bookingId,
+  const { data } = await bookingClient.post<ApiResponse<{ id: string; orderNumber?: string }>>(
+    "/api/v1/finance/orders",
+    { entityType, bookingId }
+  );
+  return data;
+}
+
+export async function initiatePayment(orderId: string, paymentMethod = "UPI") {
+  const { data } = await bookingClient.post<ApiResponse<Payment>>("/api/v1/finance/payments", {
+    orderId,
+    paymentMethod,
+    idempotencyKey: `pay-${orderId}-${Date.now()}`,
   });
   return data;
 }
 
-export async function initiatePayment(orderId: string) {
-  const { data } = await bookingClient.post<ApiResponse<Payment>>("/api/v1/finance/payments", {
-    orderId,
-    provider: "MOCK",
-    paymentMethod: "CARD",
-    idempotencyKey: `pay-${orderId}-${Date.now()}`,
-  });
+export async function verifyPayment(payload: {
+  paymentId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}) {
+  const { data } = await bookingClient.post<ApiResponse<Payment>>(
+    "/api/v1/finance/payments/verify",
+    payload
+  );
+  return data;
+}
+
+export async function cancelPayment(paymentId: string) {
+  const { data } = await bookingClient.post<ApiResponse<Payment>>(
+    `/api/v1/finance/payments/${paymentId}/cancel`
+  );
+  return data;
+}
+
+export async function retryPayment(paymentId: string) {
+  const { data } = await bookingClient.post<ApiResponse<Payment>>(
+    `/api/v1/finance/payments/${paymentId}/retry`
+  );
   return data;
 }
 
@@ -99,6 +130,32 @@ export interface Refund {
   amount: number;
   reason?: string;
   createdAt: string;
+}
+
+export type PlatformEntityType =
+  | "HOTEL"
+  | "HOSTEL"
+  | "HOUSE"
+  | "TAXI"
+  | "BUS"
+  | "BIKE"
+  | "CAR";
+
+export interface RefundQuote {
+  bookingId: string;
+  userId: string;
+  partnerId?: string;
+  currency: string;
+  paidAmount: number | string;
+  refundableAmount: number | string;
+  policyNote: string;
+}
+
+export async function getRefundQuote(entityType: PlatformEntityType, bookingId: string) {
+  const { data } = await bookingClient.get<ApiResponse<RefundQuote>>("/api/v1/refunds/quote", {
+    params: { entityType, bookingId },
+  });
+  return data;
 }
 
 export async function getMyRefunds(page = 0, size = 20) {

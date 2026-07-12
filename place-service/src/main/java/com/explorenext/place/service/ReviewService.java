@@ -31,10 +31,7 @@ public class ReviewService {
     private final ModerationLogRepository moderationLogRepository;
 
     @Transactional
-    public ReviewResponse create(UUID placeId, CreateReviewRequest req, UUID userId, boolean isPremium) {
-        if (!isPremium) {
-            throw new PlaceException("Premium subscription required to review", HttpStatus.FORBIDDEN);
-        }
+    public ReviewResponse create(UUID placeId, CreateReviewRequest req, UUID userId) {
         if (!visitRepository.existsByUserIdAndPlaceIdAndDeletedFalse(userId, placeId)) {
             throw new PlaceException("You can only review places visited through Explore Next", HttpStatus.FORBIDDEN);
         }

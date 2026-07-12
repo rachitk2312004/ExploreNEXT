@@ -8,13 +8,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { StayCard } from "@/components/bookings/stay-card";
-import { TransportPartnerCard, type TransportOffer } from "@/components/bookings/transport-partner-card";
 import { searchInventories } from "@/lib/api/bookings";
-
-const DEMO_TRANSPORT: TransportOffer[] = [
-  { id: "t1", providerName: "Himalayan Cabs", vehicleType: "SUV · 6 seater", capacity: 6, price: 4500, rating: 4.8, pickup: "Manali Bus Stand", drop: "Solang Valley" },
-  { id: "t2", providerName: "Valley Taxi Co.", vehicleType: "Sedan", capacity: 4, price: 2800, rating: 4.5, pickup: "Old Manali", drop: "Rohtang Pass" },
-];
 
 function BookingsSearchContent() {
   const searchParams = useSearchParams();
@@ -26,7 +20,6 @@ function BookingsSearchContent() {
 
   const [cityInput, setCityInput] = useState(city);
   const [type, setType] = useState("");
-  const [selectedTransport, setSelectedTransport] = useState<string | null>(null);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["inventories", cityInput, type],
@@ -68,19 +61,21 @@ function BookingsSearchContent() {
 
         {mode === "transport" ? (
           <div className="mt-10 space-y-4">
-            {DEMO_TRANSPORT.map((o) => (
-              <TransportPartnerCard
-                key={o.id}
-                offer={o}
-                selected={selectedTransport === o.id}
-                onSelect={() => setSelectedTransport(o.id)}
-              />
-            ))}
-            {selectedTransport && (
-              <Link href={`/bookings/checkout?transport=${selectedTransport}&tripId=${tripId ?? ""}&amount=4500`}>
-                <Button className="w-full sm:w-auto">Continue to payment</Button>
-              </Link>
-            )}
+            <p className="text-text-secondary">
+              Choose a transport vertical to search live inventory.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {[
+                { href: `/buses${tripId ? `?tripId=${tripId}` : ""}`, label: "Buses" },
+                { href: `/taxis${tripId ? `?tripId=${tripId}` : ""}`, label: "Taxis" },
+                { href: `/cars${tripId ? `?tripId=${tripId}` : ""}`, label: "Cars" },
+                { href: `/bikes${tripId ? `?tripId=${tripId}` : ""}`, label: "Bikes" },
+              ].map((v) => (
+                <Link key={v.href} href={v.href}>
+                  <Button variant="outline">{v.label}</Button>
+                </Link>
+              ))}
+            </div>
           </div>
         ) : isLoading ? (
           <p className="mt-12 text-text-secondary">Loading listings…</p>

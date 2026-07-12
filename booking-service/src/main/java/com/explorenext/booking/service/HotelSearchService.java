@@ -8,8 +8,10 @@ import com.explorenext.booking.entity.HotelRoom;
 import com.explorenext.booking.entity.PropertyImage;
 import com.explorenext.booking.enums.PropertyStatus;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.exception.PremiumAccess;
 import com.explorenext.booking.platform.enums.PlatformEntityType;
 import com.explorenext.booking.platform.service.FeaturedListingService;
+import com.explorenext.booking.security.SecurityUtils;
 import com.explorenext.booking.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +37,9 @@ public class HotelSearchService {
     private final HotelMapper mapper;
 
     public PageResponse<HotelSummaryResponse> search(HotelSearchRequest req) {
+        if (usesAdvancedFilters(req) && !SecurityUtils.hasRole("SUBSCRIBED_USER")) {
+            throw PremiumAccess.required();
+        }
         List<Hotel> candidates = hotelRepository
                 .search(PropertyStatus.APPROVED, blankToNull(req.getCity()), req.getMinStar(), Pageable.unpaged())
                 .getContent();
@@ -216,5 +221,19 @@ public class HotelSearchService {
 
     private String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s;
+    }
+
+    private boolean usesAdvancedFilters(HotelSearchRequest req) {
+        if (req.getMinPrice() != null || req.getMaxPrice() != null) {
+            return true;
+        }
+        if (req.getMinStar() != null && req.getMinStar() > 0) {
+            return true;
+        }
+        if (req.getAmenities() != null && !req.getAmenities().isBlank()) {
+            return true;
+        }
+        String sort = req.getSort();
+        return sort != null && !sort.isBlank() && !"POPULARITY".equalsIgnoreCase(sort);
     }
 }

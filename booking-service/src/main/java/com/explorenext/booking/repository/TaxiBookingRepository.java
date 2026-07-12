@@ -5,7 +5,11 @@ import com.explorenext.booking.enums.RideStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -36,4 +40,13 @@ public interface TaxiBookingRepository extends JpaRepository<TaxiBooking, UUID> 
     boolean existsByUserIdAndOperatorIdAndStatusAndDeletedFalse(UUID userId, UUID operatorId, RideStatus status);
 
     long countByOperatorIdAndStatusAndDeletedFalse(UUID operatorId, RideStatus status);
+
+    @Query("""
+            SELECT b FROM TaxiBooking b
+            WHERE b.deleted = false AND b.partnerId = :partnerId
+              AND b.scheduledAt >= :windowStart AND b.scheduledAt < :windowEnd
+            """)
+    List<TaxiBooking> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                             @Param("windowStart") Instant windowStart,
+                                             @Param("windowEnd") Instant windowEnd);
 }

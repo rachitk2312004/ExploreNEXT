@@ -24,6 +24,7 @@ import com.explorenext.auth.enums.SubscriptionType;
 import com.explorenext.auth.exception.AuthException;
 import com.explorenext.auth.exception.ErrorCode;
 import com.explorenext.auth.mapper.UserMapper;
+import com.explorenext.auth.notification.DeviceRevocationClient;
 import com.explorenext.auth.repository.EmailVerificationTokenRepository;
 import com.explorenext.auth.repository.PasswordResetTokenRepository;
 import com.explorenext.auth.repository.RefreshTokenRepository;
@@ -63,6 +64,9 @@ public class AuthService {
     private final AppProperties appProperties;
     private final UserMapper userMapper;
     private final TokenIssuanceService tokenIssuanceService;
+    private final AccessSessionRegistry accessSessionRegistry;
+    private final com.explorenext.auth.security.JwtTokenProvider jwtTokenProvider;
+    private final DeviceRevocationClient deviceRevocationClient;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -95,6 +99,7 @@ public class AuthService {
         Subscription subscription = Subscription.builder()
                 .user(user)
                 .type(SubscriptionType.FREE)
+                .status(com.explorenext.auth.enums.SubscriptionStatus.FREE)
                 .active(true)
                 .startDate(Instant.now())
                 .build();
@@ -202,19 +207,53 @@ public class AuthService {
         User user = userRepository.findByIdWithRoles(refreshToken.getUser().getId())
                 .orElseThrow(() -> new AuthException("User not found", ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND));
 
+        if (!user.isActive()) {
+            throw new AuthException("Account is suspended or inactive",
+                    ErrorCode.AUTHORIZATION_ERROR, HttpStatus.FORBIDDEN);
+        }
+        if (!user.isEmailVerified()) {
+            throw new AuthException("Please verify your email before continuing",
+                    ErrorCode.EMAIL_NOT_VERIFIED, HttpStatus.FORBIDDEN);
+        }
+
+        // Rotate: revoke the presented refresh token and its access session.
+        refreshToken.setRevoked(true);
+        refreshToken.setRevokedAt(Instant.now());
+        refreshTokenRepository.save(refreshToken);
+        if (refreshToken.getSessionId() != null) {
+            accessSessionRegistry.revoke(refreshToken.getSessionId());
+            userSessionRepository.deactivateBySessionId(refreshToken.getSessionId());
+        }
+
         return tokenIssuanceService.issueTokens(user, refreshToken.isRememberMe(), null);
     }
 
     @Transactional
-    public void logout(String refreshToken) {
-        if (refreshToken != null) {
+    public void logout(String refreshToken, String accessToken) {
+        String sessionId = null;
+        if (refreshToken != null && !refreshToken.isBlank()) {
             String hash = TokenUtils.hashToken(refreshToken);
-            refreshTokenRepository.findByTokenHashAndRevokedFalseAndDeletedFalse(hash)
-                    .ifPresent(rt -> {
-                        rt.setRevoked(true);
-                        rt.setRevokedAt(Instant.now());
-                        refreshTokenRepository.save(rt);
-                    });
+            var rtOpt = refreshTokenRepository.findByTokenHashAndRevokedFalseAndDeletedFalse(hash);
+            if (rtOpt.isPresent()) {
+                RefreshToken rt = rtOpt.get();
+                rt.setRevoked(true);
+                rt.setRevokedAt(Instant.now());
+                refreshTokenRepository.save(rt);
+                sessionId = rt.getSessionId();
+            }
+        }
+        if ((sessionId == null || sessionId.isBlank()) && accessToken != null && !accessToken.isBlank()) {
+            try {
+                if (jwtTokenProvider.validateToken(accessToken)) {
+                    sessionId = jwtTokenProvider.getSessionIdFromToken(accessToken);
+                }
+            } catch (Exception ignored) {
+                // Best-effort: still clear local client state even if access JWT is malformed.
+            }
+        }
+        if (sessionId != null && !sessionId.isBlank()) {
+            accessSessionRegistry.revoke(sessionId);
+            userSessionRepository.deactivateBySessionId(sessionId);
         }
     }
 
@@ -224,6 +263,8 @@ public class AuthService {
                 .orElseThrow(() -> new AuthException("User not found", ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND));
         refreshTokenRepository.revokeAllByUser(user, Instant.now());
         userSessionRepository.deactivateAllByUser(user);
+        accessSessionRegistry.revokeAllForUser(userId);
+        deviceRevocationClient.revokeAllDevicesAsync(userId);
     }
 
     @Transactional
@@ -257,6 +298,8 @@ public class AuthService {
         resetToken.setUsed(true);
         resetToken.setUsedAt(Instant.now());
         refreshTokenRepository.revokeAllByUser(user, Instant.now());
+        userSessionRepository.deactivateAllByUser(user);
+        accessSessionRegistry.revokeAllForUser(user.getId());
         userRepository.save(user);
     }
 

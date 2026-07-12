@@ -40,8 +40,11 @@ spring:
             issuer-uri: https://accounts.google.com
 
 app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
   dev:
-    auto-verify-email: true
+    # Keep false so registration sends OTP and login requires verification.
+    auto-verify-email: ${AUTO_VERIFY_EMAIL:false}
   jwt:
     secret: ${JWT_SECRET}
   google:

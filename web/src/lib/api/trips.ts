@@ -123,6 +123,7 @@ export interface TripDetail extends TripSummary {
   itinerary?: { totalDistanceKm: number; days: ItineraryDay[] };
   weather?: WeatherDay[];
   members?: TripMember[];
+  shareToken?: string;
 }
 
 export interface PageResult<T> {
@@ -132,12 +133,34 @@ export interface PageResult<T> {
 }
 
 export interface EmergencyLocation {
+  id?: string;
   name: string;
   distanceKm: number;
   phone?: string;
   locationType: string;
+  latitude?: number;
+  longitude?: number;
+  /** @deprecated use latitude/longitude */
   lat?: number;
+  /** @deprecated use latitude/longitude */
   lng?: number;
+  source?: string;
+  phoneVerified?: boolean;
+  address?: string;
+}
+
+export interface EmergencyHelpline {
+  name: string;
+  number: string;
+  countryCode?: string;
+  source?: string;
+}
+
+export interface EmergencySearchResult {
+  locations: EmergencyLocation[];
+  helplines: EmergencyHelpline[];
+  source?: string;
+  notice?: string;
 }
 
 const PREFERENCE_OPTIONS = [
@@ -162,6 +185,11 @@ export async function createTrip(payload: Record<string, unknown>) {
 
 export async function getTrip(id: string) {
   const { data } = await tripApi.get<ApiResponse<TripDetail>>(`/api/v1/trips/${id}`);
+  return data;
+}
+
+export async function getSharedTrip(token: string) {
+  const { data } = await tripApi.get<ApiResponse<TripDetail>>(`/api/v1/trips/shared/${token}`);
   return data;
 }
 
@@ -267,9 +295,16 @@ export async function refreshWeather(tripId: string) {
 }
 
 export async function getEmergency(tripId: string, type: EmergencyType) {
-  const { data } = await tripApi.get<ApiResponse<EmergencyLocation[]>>(`/api/v1/trips/${tripId}/emergency`, {
+  const { data } = await tripApi.get<ApiResponse<EmergencySearchResult>>(`/api/v1/trips/${tripId}/emergency`, {
     params: { type },
   });
+  return data;
+}
+
+export async function getEmergencyHelplines(tripId: string) {
+  const { data } = await tripApi.get<ApiResponse<EmergencyHelpline[]>>(
+    `/api/v1/trips/${tripId}/emergency/helplines`
+  );
   return data;
 }
 

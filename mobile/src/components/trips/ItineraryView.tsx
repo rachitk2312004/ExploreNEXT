@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { Share } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -100,11 +101,19 @@ export function ItineraryView({ trip, budget }: Props) {
         )}
         ListFooterComponent={
           days.length > 0 ? (
-            <View style={[styles.stayCard, { marginHorizontal: spacing.lg, marginTop: spacing.lg }]}>
-              <Text style={styles.stayLabel}>🏨 Tonight&apos;s Stay</Text>
-              <Text style={styles.stayName}>Recommended hotel — {trip.destinationCity}</Text>
-              <Text style={styles.bookLink}>Book Now →</Text>
-            </View>
+            <Pressable
+              style={[styles.stayCard, { marginHorizontal: spacing.lg, marginTop: spacing.lg }]}
+              onPress={() =>
+                router.push({
+                  pathname: "/bookings/stays",
+                  params: { city: trip.destinationCity, tripId: trip.id },
+                } as never)
+              }
+            >
+              <Text style={styles.stayLabel}>🏨 Book a stay</Text>
+              <Text style={styles.stayName}>Find hotels & homestays in {trip.destinationCity}</Text>
+              <Text style={styles.bookLink}>Browse stays →</Text>
+            </Pressable>
           ) : null
         }
       />
@@ -112,8 +121,21 @@ export function ItineraryView({ trip, budget }: Props) {
       <View style={[styles.floatingTop, { paddingTop: insets.top }]}>
         <CircleBtn icon="chevron-back" onPress={() => router.back()} />
         <View style={{ flexDirection: "row", gap: spacing.sm }}>
-          <CircleBtn icon="share-outline" onPress={() => {}} />
-          <CircleBtn icon="create-outline" onPress={() => {}} />
+          <CircleBtn
+            icon="share-outline"
+            onPress={() => {
+              const token = trip.shareToken;
+              if (!token) return;
+              void Share.share({
+                message: `Check out my ExploreNEXT trip: ${trip.title ?? trip.destinationCity}`,
+                url: `explorenext://trips/shared/${token}`,
+              });
+            }}
+          />
+          <CircleBtn
+            icon="create-outline"
+            onPress={() => router.push(`/trips/${trip.id}/members` as never)}
+          />
         </View>
       </View>
 

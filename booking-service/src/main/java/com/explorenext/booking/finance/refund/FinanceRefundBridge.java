@@ -5,7 +5,7 @@ import com.explorenext.booking.finance.entity.FinanceOrder;
 import com.explorenext.booking.finance.entity.FinancePayment;
 import com.explorenext.booking.finance.payment.PaymentService;
 import com.explorenext.booking.finance.repository.FinanceOrderRepository;
-import com.explorenext.booking.finance.settlement.SettlementService;
+import com.explorenext.booking.finance.spi.RefundResult;
 import com.explorenext.booking.platform.entity.PlatformRefund;
 import com.explorenext.booking.platform.repository.PlatformRefundRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,11 +23,10 @@ public class FinanceRefundBridge {
     private final FinanceOrderRepository orderRepository;
     @Lazy
     private final PaymentService paymentService;
-    private final SettlementService settlementService;
     private final PlatformRefundRepository refundRepository;
 
     @Transactional
-    public void disburse(PlatformRefund refund) {
+    public RefundResult disburse(PlatformRefund refund) {
         FinanceOrder order = orderRepository
                 .findByEntityTypeAndBookingIdAndDeletedFalse(refund.getEntityType(), refund.getBookingId())
                 .orElseThrow(() -> new BookingException("Finance order not found for refund", HttpStatus.NOT_FOUND));
@@ -38,13 +37,26 @@ public class FinanceRefundBridge {
         }
 
         BigDecimal amount = refund.getApprovedAmount() != null ? refund.getApprovedAmount() : refund.getRequestedAmount();
-        paymentService.processRefund(payment.getId(), amount, refund.getReason());
+        if (refund.getIdempotencyKey() == null || refund.getIdempotencyKey().isBlank()) {
+            refund.setStatus(com.explorenext.booking.platform.enums.RefundStatus.MANUAL_REVIEW);
+            refund.setFailureReason("Missing stable idempotency key — provider disbursement blocked");
+            refundRepository.save(refund);
+            throw new BookingException(
+                    "Refund lacks a stable idempotency key and was moved to MANUAL_REVIEW",
+                    HttpStatus.CONFLICT,
+                    "REFUND_MANUAL_REVIEW");
+        }
+        String idempotencyKey = refund.getIdempotencyKey();
+        RefundResult result = paymentService.processRefundWithResult(
+                payment.getId(), amount, refund.getReason(), idempotencyKey, refund.getId());
 
         refund.setFinancePaymentId(payment.getId());
-        refund.setProviderRefundId("refund-" + payment.getId());
-        refund.setDisbursedAt(Instant.now());
+        refund.setProviderRefundId(result.providerRefundId());
+        refund.setProviderStatus(result.status());
+        if (result.providerRefundId() != null) {
+            refund.setDisbursedAt(Instant.now());
+        }
         refundRepository.save(refund);
-
-        settlementService.reverseSettlement(order.getId());
+        return result;
     }
 }

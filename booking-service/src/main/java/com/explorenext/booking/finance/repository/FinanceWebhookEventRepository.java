@@ -12,4 +12,8 @@ public interface FinanceWebhookEventRepository extends JpaRepository<FinanceWebh
     boolean existsByProviderAndEventIdAndDeletedFalse(PaymentProviderType provider, String eventId);
 
     Page<FinanceWebhookEvent> findByProcessedFalseAndDeletedFalseOrderByCreatedAtAsc(Pageable pageable);
+
+    Page<FinanceWebhookEvent> findByDeletedFalseOrderByCreatedAtDesc(Pageable pageable);
+
+    Page<FinanceWebhookEvent> findByProcessedAndDeletedFalseOrderByCreatedAtDesc(boolean processed, Pageable pageable);
 }

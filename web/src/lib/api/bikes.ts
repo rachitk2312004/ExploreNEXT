@@ -221,6 +221,10 @@ export interface BikeBooking {
   returnedAt?: string;
   cancelledAt?: string;
   createdAt: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface BikeDashboard {
@@ -333,6 +337,7 @@ export interface BikeBookingPayload {
   guestPhone?: string;
   notes?: string;
   couponCode?: string;
+  idempotencyKey?: string;
 }
 
 export interface InspectionPayload {

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useFocusEffect } from "expo-router";
@@ -7,18 +7,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Swipeable } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
-import { listPartnerBookings, type PartnerBookingRow } from "../../../src/lib/api/bookings";
+import {
+  listPartnerBookings,
+  updatePartnerBookingStatus,
+  type PartnerBookingRow,
+} from "../../../src/lib/api/bookings";
 import { formatInr } from "../../../src/lib/trips/format";
 import { Button } from "../../../src/components/ui";
 import { colors, radii, shadows, spacing, typography } from "../../../src/theme";
 
-type Tab = "ALL" | "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+type Tab = "ALL" | "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "ALL", label: "All" },
   { id: "PENDING", label: "Pending" },
   { id: "CONFIRMED", label: "Confirmed" },
-  { id: "COMPLETED", label: "Completed" },
+  { id: "CHECKED_IN", label: "Checked in" },
+  { id: "CHECKED_OUT", label: "Checked out" },
   { id: "CANCELLED", label: "Cancelled" },
 ];
 
@@ -27,6 +32,7 @@ export default function PartnerBookingManagementScreen() {
   const [tab, setTab] = useState<Tab>("ALL");
   const [rows, setRows] = useState<PartnerBookingRow[]>([]);
   const [selected, setSelected] = useState<PartnerBookingRow | null>(null);
+  const [busy, setBusy] = useState(false);
   const sheetRef = useRef<BottomSheet>(null);
 
   const load = useCallback(async () => {
@@ -40,28 +46,62 @@ export default function PartnerBookingManagementScreen() {
   );
 
   const pendingCount = rows.filter((r) => r.status === "PENDING").length;
-  const filtered =
-    tab === "ALL" ? rows : rows.filter((r) => r.status === tab);
+  const filtered = tab === "ALL" ? rows : rows.filter((r) => r.status === tab);
 
   const openDetail = (b: PartnerBookingRow) => {
     setSelected(b);
     sheetRef.current?.expand();
   };
 
-  const updateStatus = (id: string, status: string) => {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
-    Toast.show({ type: "success", text1: `Booking ${status.toLowerCase()}` });
-    sheetRef.current?.close();
+  const updateStatus = async (id: string, status: string, reason?: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const updated = await updatePartnerBookingStatus(id, status, reason);
+      setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: updated.status ?? status } : r)));
+      setSelected((prev) => (prev?.id === id ? { ...prev, status: updated.status ?? status } : prev));
+      Toast.show({ type: "success", text1: `Booking ${status.replaceAll("_", " ").toLowerCase()}` });
+      sheetRef.current?.close();
+      void load();
+    } catch (e: unknown) {
+      Toast.show({
+        type: "error",
+        text1: "Could not update booking",
+        text2: e instanceof Error ? e.message : "Try again",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const contactGuest = async (b: PartnerBookingRow) => {
+    if (!b.guestEmail) {
+      Toast.show({ type: "info", text1: "Guest contact unavailable" });
+      return;
+    }
+    const url = `mailto:${b.guestEmail}`;
+    const can = await Linking.canOpenURL(url);
+    if (!can) {
+      Toast.show({ type: "error", text1: "Cannot open mail app" });
+      return;
+    }
+    await Linking.openURL(url);
   };
 
   const renderRight = (b: PartnerBookingRow) => (
-    <Pressable style={[styles.swipeAction, { backgroundColor: colors.success }]} onPress={() => updateStatus(b.id, "CONFIRMED")}>
+    <Pressable
+      style={[styles.swipeAction, { backgroundColor: colors.success }]}
+      onPress={() => void updateStatus(b.id, "CONFIRMED")}
+    >
       <Text style={styles.swipeText}>Confirm</Text>
     </Pressable>
   );
 
   const renderLeft = (b: PartnerBookingRow) => (
-    <Pressable style={[styles.swipeAction, { backgroundColor: colors.danger }]} onPress={() => updateStatus(b.id, "CANCELLED")}>
+    <Pressable
+      style={[styles.swipeAction, { backgroundColor: colors.danger }]}
+      onPress={() => void updateStatus(b.id, "CANCELLED", "Declined by partner")}
+    >
       <Text style={styles.swipeText}>Cancel</Text>
     </Pressable>
   );
@@ -138,14 +178,53 @@ export default function PartnerBookingManagementScreen() {
               </Text>
               {selected.status === "PENDING" ? (
                 <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-                  <Button label="Confirm Booking" onPress={() => updateStatus(selected.id, "CONFIRMED")} />
-                  <Button label="Decline" variant="secondary" onPress={() => updateStatus(selected.id, "CANCELLED")} />
+                  <Button
+                    label="Confirm Booking"
+                    disabled={busy}
+                    onPress={() => void updateStatus(selected.id, "CONFIRMED")}
+                  />
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    disabled={busy}
+                    onPress={() => void updateStatus(selected.id, "CANCELLED", "Declined by partner")}
+                  />
                 </View>
               ) : null}
               {selected.status === "CONFIRMED" ? (
                 <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-                  <Button label="Mark as Complete" onPress={() => updateStatus(selected.id, "COMPLETED")} />
-                  <Button label="Contact Guest" variant="ghost" onPress={() => {}} />
+                  <Button
+                    label="Check in guest"
+                    disabled={busy}
+                    onPress={() => void updateStatus(selected.id, "CHECKED_IN")}
+                  />
+                  {selected.guestEmail ? (
+                    <Button
+                      label="Contact Guest"
+                      variant="ghost"
+                      onPress={() => void contactGuest(selected)}
+                    />
+                  ) : (
+                    <Text style={[typography.bodyS, { color: colors.textMuted }]}>
+                      Guest email unavailable for contact
+                    </Text>
+                  )}
+                </View>
+              ) : null}
+              {selected.status === "CHECKED_IN" ? (
+                <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                  <Button
+                    label="Check out guest"
+                    disabled={busy}
+                    onPress={() => void updateStatus(selected.id, "CHECKED_OUT")}
+                  />
+                  {selected.guestEmail ? (
+                    <Button
+                      label="Contact Guest"
+                      variant="ghost"
+                      onPress={() => void contactGuest(selected)}
+                    />
+                  ) : null}
                 </View>
               ) : null}
             </>

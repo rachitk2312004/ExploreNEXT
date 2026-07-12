@@ -14,6 +14,7 @@ import {
   createBus,
   defaultSeatLayout,
   deleteBus,
+  deleteBusImage,
   listFleet,
   updateBus,
   uploadBusImage,
@@ -327,8 +328,12 @@ export function FleetManager({ operatorId }: Props) {
                   const updated = (await listFleet(operatorId)).data?.find((x) => x.id === editing.id);
                   if (updated) setEditing(updated);
                 }}
-                onDelete={async () => {
-                  toast.error("Bus image removal is not available via API yet");
+                onDelete={async (imageId) => {
+                  await deleteBusImage(operatorId, editing.id, imageId);
+                  await refetch();
+                  const updated = (await listFleet(operatorId)).data?.find((x) => x.id === editing.id);
+                  if (updated) setEditing(updated);
+                  toast.success("Photo removed");
                 }}
               />
             </div>

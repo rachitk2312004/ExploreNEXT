@@ -26,6 +26,10 @@ public class JwtTokenProvider {
         return UUID.fromString(parse(token).getSubject());
     }
 
+    public String getSessionId(String token) {
+        return parse(token).get("sessionId", String.class);
+    }
+
     @SuppressWarnings("unchecked")
     public List<String> getRoles(String token) {
         return (List<String>) parse(token).get("roles");

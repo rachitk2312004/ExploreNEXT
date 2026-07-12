@@ -23,9 +23,7 @@ export function GoogleSignInButton() {
         if (!res.success) throw new Error(res.message);
         await saveTokens(res.data.accessToken, res.data.refreshToken);
         setUser(res.data.user);
-        if (!res.data.user.profileCompleted) {
-          router.replace("/profile/onboarding" as never);
-        } else if (isPartnerRole(res.data.user.roles)) {
+        if (isPartnerRole(res.data.user.roles)) {
           router.replace("/partner" as never);
         } else {
           router.replace("/(app)/explore");

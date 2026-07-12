@@ -27,6 +27,7 @@ public class SavedMemberService {
     public SavedTripMember save(UUID ownerId, AddTripMemberRequest req) {
         SavedTripMember m = SavedTripMember.builder()
                 .ownerUserId(ownerId)
+                .linkedUserId(req.getLinkedUserId())
                 .fullName(req.getFullName())
                 .idProofType(req.getIdProofType())
                 .idNumber(req.getIdNumber())

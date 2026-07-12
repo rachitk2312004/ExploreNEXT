@@ -16,6 +16,8 @@ import {
   type CarBooking,
   type CarBookingStatus,
 } from "@/lib/api/cars";
+import { getRefundQuote } from "@/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "@/lib/refund-status";
 import { cn } from "@/lib/utils";
 import { Car, Search } from "lucide-react";
 
@@ -44,6 +46,7 @@ export default function MyCarBookingsPage() {
   const [tab, setTab] = useState<Tab>("upcoming");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["my-car-bookings", page],
@@ -60,12 +63,38 @@ export default function MyCarBookingsPage() {
       .filter((b) => !q || b.carName.toLowerCase().includes(q) || b.operatorName.toLowerCase().includes(q));
   }, [bookings, tab, search]);
 
-  const onCancel = async (id: string) => {
-    const reason = prompt("Cancellation reason (optional)") ?? undefined;
+  const onCancel = async (b: CarBooking) => {
+    if (cancellingIds.has(b.id)) return;
     try {
-      await cancelMyCarBooking(id, reason);
-      toast.success("Booking cancelled");
-      await refetch();
+      let confirmMsg = "Cancel this booking?";
+      try {
+        const quote = await getRefundQuote("CAR", b.id);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          if (refundable <= 0) {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`;
+          } else {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+          }
+        }
+      } catch {
+        confirmMsg = "Cancel this booking? Refund follows the rental policy and is confirmed by the payment provider.";
+      }
+      const reason = prompt("Cancellation reason (optional)") ?? undefined;
+      if (!confirm(confirmMsg)) return;
+      setCancellingIds((prev) => new Set(prev).add(b.id));
+      try {
+        const res = await cancelMyCarBooking(b.id, reason);
+        toast.success(cancelToastMessage(res.data ?? {}));
+        await refetch();
+      } finally {
+        setCancellingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(b.id);
+          return next;
+        });
+      }
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel"));
     }
@@ -115,13 +144,31 @@ export default function MyCarBookingsPage() {
                     {new Date(b.pickupAt).toLocaleString()} → {new Date(b.returnAt).toLocaleString()}
                   </p>
                   <p className="mt-1 text-sm font-medium text-text-primary">{formatInr(b.totalAmount)}</p>
+                  {b.refundStatus && (
+                    <p className="mt-2 text-xs text-text-secondary">
+                      Refund: {formatRefundStatus(b.refundStatus)}
+                      {b.refundAmount != null && Number(b.refundAmount) > 0
+                        ? ` · ${b.currency} ${b.refundAmount}`
+                        : ""}
+                      {isConfirmedRefund(b.refundStatus) ? " (confirmed)" : ""}
+                      {b.refundPolicyNote ? ` — ${b.refundPolicyNote}` : ""}
+                    </p>
+                  )}
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[b.status]}`}>
                   {CAR_BOOKING_STATUS_LABEL[b.status]}
                 </span>
               </div>
               {(b.status === "CONFIRMED" || b.status === "REQUESTED") && tab === "upcoming" && (
-                <Button size="sm" variant="outline" className="mt-3" onClick={() => onCancel(b.id)}>Cancel</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  disabled={cancellingIds.has(b.id)}
+                  onClick={() => onCancel(b)}
+                >
+                  {cancellingIds.has(b.id) ? "Cancelling…" : "Cancel"}
+                </Button>
               )}
             </div>
           ))}

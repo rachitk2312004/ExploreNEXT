@@ -41,6 +41,7 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
         name={displayUser?.fullName ?? "Traveler"}
         email={displayUser?.email}
         subscriptionType={displayUser?.subscriptionType ?? "FREE"}
+        subscriptionActive={displayUser?.subscriptionActive === true}
         imageUrl={displayUser?.profileImageUrl ?? displayUser?.profile?.profilePictureUrl}
         stats={stats ?? EMPTY_STATS}
       />

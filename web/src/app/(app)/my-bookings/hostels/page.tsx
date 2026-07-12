@@ -12,6 +12,8 @@ import { useAuthStore } from "@/store/auth-store";
 import { HostelReviewModal } from "@/components/hostel/review-modal";
 import { cancelMyHostelBooking, myHostelBookings, type HostelBooking } from "@/lib/api/hostels";
 import type { HotelBookingStatus } from "@/lib/api/hotels";
+import { getRefundQuote } from "@/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "@/lib/refund-status";
 import { cn } from "@/lib/utils";
 import { BedDouble, Download, MessageCircle, Search, Star } from "lucide-react";
 
@@ -110,6 +112,7 @@ export default function MyHostelBookingsPage() {
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [review, setReview] = useState<HostelBooking | null>(null);
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-hostel-bookings"],
@@ -142,12 +145,37 @@ export default function MyHostelBookingsPage() {
   };
 
   const cancel = async (b: HostelBooking) => {
-    const reason = prompt("Reason for cancellation (optional)") ?? undefined;
-    if (!confirm("Cancel this booking? Any refund follows the hostel's policy.")) return;
+    if (cancellingIds.has(b.id)) return;
     try {
-      await cancelMyHostelBooking(b.id, reason);
-      toast.success("Booking cancelled");
-      await qc.invalidateQueries({ queryKey: ["my-hostel-bookings"] });
+      let confirmMsg = "Cancel this booking?";
+      try {
+        const quote = await getRefundQuote("HOSTEL", b.id);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          if (refundable <= 0) {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`;
+          } else {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+          }
+        }
+      } catch {
+        confirmMsg = "Cancel this booking? Refund follows the hostel policy and is confirmed by the payment provider.";
+      }
+      const reason = prompt("Reason for cancellation (optional)") ?? undefined;
+      if (!confirm(confirmMsg)) return;
+      setCancellingIds((prev) => new Set(prev).add(b.id));
+      try {
+        const res = await cancelMyHostelBooking(b.id, reason);
+        toast.success(cancelToastMessage(res.data ?? {}));
+        await qc.invalidateQueries({ queryKey: ["my-hostel-bookings"] });
+      } finally {
+        setCancellingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(b.id);
+          return next;
+        });
+      }
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel"));
     }
@@ -225,6 +253,16 @@ export default function MyHostelBookingsPage() {
                 <div className="mt-4 border-t border-white/10 pt-4">
                   <Timeline b={b} />
                   {b.cancellationReason && <p className="mt-3 text-xs text-red-300">Reason: {b.cancellationReason}</p>}
+                  {b.refundStatus && (
+                    <p className="mt-2 text-xs text-text-secondary">
+                      Refund: {formatRefundStatus(b.refundStatus)}
+                      {b.refundAmount != null && Number(b.refundAmount) > 0
+                        ? ` · ${b.currency} ${b.refundAmount}`
+                        : ""}
+                      {isConfirmedRefund(b.refundStatus) ? " (confirmed)" : ""}
+                      {b.refundPolicyNote ? ` — ${b.refundPolicyNote}` : ""}
+                    </p>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => downloadInvoice(b)}>
                       <Download className="h-4 w-4" /> Invoice
@@ -235,8 +273,13 @@ export default function MyHostelBookingsPage() {
                       </Link>
                     </Button>
                     {(b.status === "PENDING" || b.status === "CONFIRMED") && (
-                      <Button size="sm" variant="ghost" onClick={() => cancel(b)}>
-                        Cancel booking
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={cancellingIds.has(b.id)}
+                        onClick={() => cancel(b)}
+                      >
+                        {cancellingIds.has(b.id) ? "Cancelling…" : "Cancel booking"}
                       </Button>
                     )}
                     {b.status === "CHECKED_OUT" && (

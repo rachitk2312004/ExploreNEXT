@@ -1,4 +1,23 @@
-# Path-based API gateway. Assumes an ingress controller (nginx/traefik) + cert-manager.
+# Ingress routing ownership (single host: api.explorenext.com)
+#
+# Prefer longest Prefix matches. Clients that use per-service base URLs
+# (NEXT_PUBLIC_*_API_URL / EXPO_PUBLIC_*) are unaffected by this Ingress.
+#
+# | Path prefix                         | Backend          | Notes |
+# |-------------------------------------|------------------|-------|
+# | /api/v1/auth, /users, /oauth2       | auth-service     | OAuth + JWT |
+# | /api/v1/webhooks/razorpay/subscriptions | auth-service | Premium webhooks |
+# | /api/v1/admin/users                 | auth-service     | User/subscription admin |
+# | /api/v1/admin/partner-profiles      | auth-service     | Legacy auth PartnerProfile approval |
+# | /api/v1/admin/partners              | booking-service  | Marketplace partner moderation |
+# | /api/v1/notifications, /devices     | notification-service | Unified inbox + Expo push tokens |
+# | /api/v1/places, /categories         | place-service    | |
+# | /api/v1/trips, /planner             | trip-service     | |
+# | /api/v1/hotels|hostels|...|*-bookings | booking-service | |
+# | /api/v1/feed, /posts, /reviews      | social-service   | |
+#
+# Validation: kubectl apply --dry-run=client -f deploy/k8s/30-ingress.yaml
+# NetworkPolicy: deploy/k8s/40-network-policies.yaml keeps /internal off the public edge.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -7,6 +26,7 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/proxy-body-size: "12m"
+    nginx.ingress.kubernetes.io/use-regex: "false"
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   tls:
@@ -16,17 +36,89 @@ spec:
     - host: api.explorenext.com
       http:
         paths:
-          - { path: /api/v1/auth,        pathType: Prefix, backend: { service: { name: auth-service,    port: { number: 8080 } } } }
-          - { path: /api/v1/users,       pathType: Prefix, backend: { service: { name: auth-service,    port: { number: 8080 } } } }
-          - { path: /oauth2,             pathType: Prefix, backend: { service: { name: auth-service,    port: { number: 8080 } } } }
-          - { path: /api/v1/places,      pathType: Prefix, backend: { service: { name: place-service,   port: { number: 8081 } } } }
-          - { path: /api/v1/categories,  pathType: Prefix, backend: { service: { name: place-service,   port: { number: 8081 } } } }
-          - { path: /api/v1/trips,       pathType: Prefix, backend: { service: { name: trip-service,    port: { number: 8082 } } } }
-          - { path: /api/v1/planner,     pathType: Prefix, backend: { service: { name: trip-service,    port: { number: 8082 } } } }
-          - { path: /api/v1/bookings,    pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
-          - { path: /api/v1/finance,     pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
-          - { path: /api/v1/partner,     pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
-          - { path: /api/v1/hotels,      pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
-          - { path: /api/v1/feed,        pathType: Prefix, backend: { service: { name: social-service,  port: { number: 8084 } } } }
-          - { path: /api/v1/posts,       pathType: Prefix, backend: { service: { name: social-service,  port: { number: 8084 } } } }
-          - { path: /api/v1/reviews,     pathType: Prefix, backend: { service: { name: social-service,  port: { number: 8084 } } } }
+          # --- auth-service ---
+          - { path: /api/v1/auth, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          - { path: /api/v1/users, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          - { path: /api/v1/webhooks/razorpay/subscriptions, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          - { path: /api/v1/admin/users, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          # Legacy auth PartnerProfile approval (distinct from booking marketplace partners)
+          - { path: /api/v1/admin/partner-profiles, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          # Auth partner-approval admin lives at /api/v1/admin/partner-profiles.
+          # Booking marketplace partners use /api/v1/admin/partners → booking-service.
+          - { path: /oauth2, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          - { path: /login/oauth2, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+          - { path: /auth/oauth, pathType: Prefix, backend: { service: { name: auth-service, port: { number: 8080 } } } }
+
+          # --- place-service ---
+          - { path: /api/v1/places, pathType: Prefix, backend: { service: { name: place-service, port: { number: 8081 } } } }
+          - { path: /api/v1/categories, pathType: Prefix, backend: { service: { name: place-service, port: { number: 8081 } } } }
+          - { path: /api/v1/admin/places, pathType: Prefix, backend: { service: { name: place-service, port: { number: 8081 } } } }
+          - { path: /api/v1/admin/categories, pathType: Prefix, backend: { service: { name: place-service, port: { number: 8081 } } } }
+
+          # --- trip-service ---
+          - { path: /api/v1/trips, pathType: Prefix, backend: { service: { name: trip-service, port: { number: 8082 } } } }
+          - { path: /api/v1/planner, pathType: Prefix, backend: { service: { name: trip-service, port: { number: 8082 } } } }
+          - { path: /api/v1/saved-members, pathType: Prefix, backend: { service: { name: trip-service, port: { number: 8082 } } } }
+          - { path: /api/v1/partner/ai, pathType: Prefix, backend: { service: { name: trip-service, port: { number: 8082 } } } }
+          - { path: /api/v1/admin/ai, pathType: Prefix, backend: { service: { name: trip-service, port: { number: 8082 } } } }
+
+          # --- notification-service (unified inbox + device tokens) ---
+          - { path: /api/v1/notifications, pathType: Prefix, backend: { service: { name: notification-service, port: { number: 8085 } } } }
+          - { path: /api/v1/devices, pathType: Prefix, backend: { service: { name: notification-service, port: { number: 8085 } } } }
+
+          # --- booking-service (marketplace + finance) ---
+          - { path: /api/v1/bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/finance, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/partner, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/partners, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hotels, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hostels, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/houses, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/taxis, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/buses, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/bikes, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/cars, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hotel-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hostel-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/house-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/taxi-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/bus-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/bike-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/car-bookings, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hotel-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/hostel-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/house-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/taxi-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/bus-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/bike-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/car-reviews, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/inventories, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/documents, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/refunds, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/messages, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/analytics, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/finance, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/hotels, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/hostels, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/houses, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/taxis, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/buses, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/bikes, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/cars, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/partners, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/refunds, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/documents, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/featured, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+          - { path: /api/v1/admin/moderation-history, pathType: Prefix, backend: { service: { name: booking-service, port: { number: 8083 } } } }
+
+          # --- social-service (legacy social-only inbox remains under /social/notifications) ---
+          - { path: /api/v1/feed, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/posts, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/reviews, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/reports, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/social/notifications, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/admin/moderation, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/admin/reports, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/admin/analytics, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/admin/reviews, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }
+          - { path: /api/v1/admin/posts, pathType: Prefix, backend: { service: { name: social-service, port: { number: 8084 } } } }

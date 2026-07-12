@@ -88,4 +88,33 @@ public class PlatformRefund extends BaseEntity {
 
     @Column(name = "disbursed_at")
     private Instant disbursedAt;
+
+    /** Stable server key: {@code cancel-refund-{entityType}-{bookingId}}. */
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
+    @Column(name = "failure_reason", length = 512)
+    private String failureReason;
+
+    @Column(name = "provider_status", length = 32)
+    private String providerStatus;
+
+    @Column(name = "ledger_applied", nullable = false)
+    @Builder.Default
+    private boolean ledgerApplied = false;
+
+    @Column(name = "policy_snapshot_json", columnDefinition = "TEXT")
+    private String policySnapshotJson;
+
+    @Column(name = "auto_disbursed", nullable = false)
+    @Builder.Default
+    private boolean autoDisbursed = false;
+
+    /** GUEST / PARTNER / ADMIN / SYSTEM */
+    @Column(name = "cancellation_actor", length = 16)
+    private String cancellationActor;
+
+    /** GUEST_CANCELLATION / PARTNER_COMPENSATION / TRIP_CANCELLATION / NOT_APPLICABLE */
+    @Column(name = "policy_type", length = 32)
+    private String policyType;
 }

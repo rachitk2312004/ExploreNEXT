@@ -79,7 +79,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
 
   const handleLogout = () => {
-    logout(clearSession, () => router.push("/"));
+    void logout(clearSession, () => router.push("/"));
   };
 
   const SidebarContent = () => (

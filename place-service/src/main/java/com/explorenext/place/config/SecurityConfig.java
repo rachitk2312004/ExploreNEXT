@@ -1,6 +1,7 @@
 package com.explorenext.place.config;
 
 import com.explorenext.place.security.JwtAuthenticationFilter;
+import com.explorenext.place.security.PremiumEntitlementFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtFilter;
+    private final PremiumEntitlementFilter premiumEntitlementFilter;
 
     @Value("${app.cors.allowed-origins:}")
     private String allowedOrigins;
@@ -66,7 +68,8 @@ public class SecurityConfig {
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'"))
                         .frameOptions(f -> f.deny()))
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(premiumEntitlementFilter, JwtAuthenticationFilter.class);
         return http.build();
     }
 

@@ -120,7 +120,7 @@ const plans = [
       "Write & read reviews",
     ],
     missing: [
-      "Full AI trip planner",
+      "Smart trip planner",
       "Bookings & holds",
       "Priority support",
       "Exclusive partner deals",
@@ -137,12 +137,12 @@ const plans = [
     ctaHref: "/register",
     features: [
       "Everything in Explorer",
-      "Full AI-powered trip planner",
+      "Smart trip planner with AI-assisted intent",
       "Unlimited trip drafts",
       "Bookings, holds & confirmations",
       "Exclusive partner deals & flash sales",
       "Priority support (avg. 2h response)",
-      "Weather & budget intelligence",
+      "Live weather & budget tools",
       "Suggest places to the community",
       "Early access to new destinations",
     ],
@@ -592,31 +592,17 @@ export default function HomePage() {
         </p>
       </section>
 
-      {/* ══ NEWSLETTER ════════════════════════════════════ */}
+      {/* ══ NEWSLETTER (unavailable — no mailing API) ══ */}
       <section className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
         <p className="font-mono-data text-xs font-semibold uppercase tracking-widest text-[#D4A853]">
           Stay Inspired
         </p>
         <h2 className="mt-3 font-display text-3xl font-bold text-white">
-          Get Curated Drops Weekly
+          Weekly drops coming soon
         </h2>
         <p className="mt-3 text-white/55">
-          Handpicked destinations, exclusive deals, and travel intel — direct to your inbox every Thursday.
+          Email subscription is not available yet. Follow product updates in the app once you create an account.
         </p>
-        <form
-          onSubmit={(e) => e.preventDefault()}
-          className="mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row"
-        >
-          <input
-            type="email"
-            placeholder="your@email.com"
-            className="input-glow flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/30 backdrop-blur-sm focus:outline-none"
-          />
-          <Button className="bg-gradient-to-r from-[#D4A853] to-[#c19635] text-[#0A0E1A] font-bold hover:from-[#e0b85e] hover:to-[#D4A853]">
-            Subscribe
-          </Button>
-        </form>
-        <p className="mt-3 text-xs text-white/30">No spam. Unsubscribe anytime.</p>
       </section>
 
       {/* ══ FOOTER ════════════════════════════════════════ */}

@@ -5,6 +5,7 @@ import com.explorenext.place.dto.response.*;
 import com.explorenext.place.entity.*;
 import com.explorenext.place.enums.*;
 import com.explorenext.place.exception.PlaceException;
+import com.explorenext.place.exception.PremiumAccess;
 import com.explorenext.place.mapper.PlaceMapper;
 import com.explorenext.place.repository.*;
 import com.explorenext.place.util.SlugUtils;
@@ -81,7 +82,7 @@ public class PlaceService {
     @Transactional
     public PlaceCardResponse submit(SubmitPlaceRequest req, UUID userId, boolean isPremium) {
         if (!isPremium) {
-            throw new PlaceException("Premium subscription required to submit places", HttpStatus.FORBIDDEN);
+            throw PremiumAccess.required();
         }
         CreatePlaceRequest full = mapSubmit(req);
         Place place = buildPlace(full, PlaceSource.USER, userId);

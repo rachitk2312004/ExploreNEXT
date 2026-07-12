@@ -11,11 +11,11 @@ import { EmptyState, Skeleton } from "../../src/components/ui";
 import { AnimatedPressable } from "../../src/components/ui/AnimatedPressable";
 import {
   fetchFeedByMode,
-  getUnreadNotificationCount,
   reportContent,
   type FeedMode,
   type Post,
 } from "../../src/lib/api/social";
+import { notificationsUnreadCount } from "../../src/lib/api/notifications";
 import { colors, spacing, typography } from "../../src/theme";
 
 export default function SocialFeedScreen() {
@@ -32,8 +32,8 @@ export default function SocialFeedScreen() {
     try {
       const feed = await fetchFeedByMode(mode);
       setPosts(feed.content ?? []);
-      const count = await getUnreadNotificationCount().catch(() => 0);
-      setUnread(count);
+      const unreadRes = await notificationsUnreadCount().catch(() => null);
+      setUnread(unreadRes?.data?.count ?? 0);
     } catch {
       setPosts([]);
     } finally {

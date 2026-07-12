@@ -32,4 +32,9 @@ public class EmergencyLocation extends BaseEntity {
     private String phone;
     @Column(columnDefinition = "TEXT")
     private String address;
+    @Column(name = "provider_place_id")
+    private String providerPlaceId;
+    /** GOOGLE_PLACES — never MOCK in persisted emergency rows. */
+    @Column(length = 40)
+    private String source;
 }

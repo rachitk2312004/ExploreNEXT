@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { router } from "expo-router";
@@ -42,8 +43,11 @@ export default function SuggestPlaceScreen() {
   const [showClose, setShowClose] = useState(false);
   const [ageRestrict, setAgeRestrict] = useState(false);
   const [minAge, setMinAge] = useState("");
-  const [lat] = useState(32.2396);
-  const [lng] = useState(77.1887);
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
+  const [latText, setLatText] = useState("");
+  const [lngText, setLngText] = useState("");
+  const [pinning, setPinning] = useState(false);
   const [loading, setLoading] = useState(false);
   const sheetRef = useRef<BottomSheet>(null);
 
@@ -79,9 +83,40 @@ export default function SuggestPlaceScreen() {
   const formatTime = (d: Date | null) =>
     d ? d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
 
+  const applyCoords = (nextLat: number, nextLng: number) => {
+    setLat(nextLat);
+    setLng(nextLng);
+    setLatText(nextLat.toFixed(6));
+    setLngText(nextLng.toFixed(6));
+  };
+
+  const pinCurrentLocation = async () => {
+    setPinning(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Toast.show({ type: "error", text1: "Location permission required" });
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      applyCoords(pos.coords.latitude, pos.coords.longitude);
+      Toast.show({ type: "success", text1: "Location pinned" });
+    } catch {
+      Toast.show({ type: "error", text1: "Could not read location" });
+    } finally {
+      setPinning(false);
+    }
+  };
+
   const submit = async () => {
     if (!name || !city || categoryIds.length === 0) {
       Toast.show({ type: "error", text1: "Fill required fields" });
+      return;
+    }
+    const parsedLat = lat ?? Number(latText);
+    const parsedLng = lng ?? Number(lngText);
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
+      Toast.show({ type: "error", text1: "Pin a location or enter coordinates" });
       return;
     }
     setLoading(true);
@@ -92,8 +127,8 @@ export default function SuggestPlaceScreen() {
         shortDescription: description.slice(0, 120),
         city,
         state,
-        latitude: lat,
-        longitude: lng,
+        latitude: parsedLat,
+        longitude: parsedLng,
         categoryIds,
         timing: {
           openingTime: formatTime(openTime),
@@ -159,9 +194,43 @@ export default function SuggestPlaceScreen() {
               <Input label="State" value={state} onChangeText={setState} />
             </View>
           </View>
-          <Button label="Pin on Map" variant="secondary" onPress={() => {}} style={{ marginTop: spacing.md }} />
+          <Button
+            label={pinning ? "Pinning…" : "Use current location"}
+            variant="secondary"
+            disabled={pinning}
+            onPress={() => void pinCurrentLocation()}
+            style={{ marginTop: spacing.md }}
+          />
+          <View style={[styles.row, { marginTop: spacing.md }]}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Latitude"
+                value={latText}
+                onChangeText={(t) => {
+                  setLatText(t);
+                  const n = Number(t);
+                  setLat(Number.isFinite(n) ? n : null);
+                }}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Input
+                label="Longitude"
+                value={lngText}
+                onChangeText={(t) => {
+                  setLngText(t);
+                  const n = Number(t);
+                  setLng(Number.isFinite(n) ? n : null);
+                }}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
           <Text style={styles.coords}>
-            {lat.toFixed(4)}, {lng.toFixed(4)}
+            {lat != null && lng != null
+              ? `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+              : "No coordinates yet — pin or enter lat/lng"}
           </Text>
         </Card>
 

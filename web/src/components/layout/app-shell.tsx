@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { useAuthStore } from "@/store/auth-store";
 import { isPremiumUser } from "@/lib/premium";
-import { logout } from "@/lib/auth-logout";
+import { PremiumUpgradeModal } from "@/components/subscription/premium-upgrade-modal";
+import { logout, logoutAllDevices } from "@/lib/auth-logout";
 import {
   Compass,
   LayoutDashboard,
@@ -17,6 +19,7 @@ import {
   CreditCard,
   Shield,
   Sparkles,
+  Lock,
   LogOut,
   MapPin,
   MapPinned,
@@ -24,6 +27,7 @@ import {
   MessageSquare,
   Package,
   CalendarCheck,
+  Calendar,
   BarChart3,
   DollarSign,
   Plus,
@@ -187,6 +191,7 @@ const partnerNav = [
       { href: "/partner/cars", label: "Cars", icon: Car },
       { href: "/partner/inventory", label: "My Listings", icon: Package },
       { href: "/partner/bookings", label: "Bookings", icon: CalendarCheck },
+      { href: "/partner/calendar", label: "Calendar", icon: Calendar },
     ],
   },
   {
@@ -271,6 +276,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, clearSession } = useAuthStore();
   const p = pathname ?? "";
   const isPro = isPremiumUser(user);
+  const [showPlannerUpgrade, setShowPlannerUpgrade] = useState(false);
   const isAdmin = user?.roles.includes("ADMIN");
   const isPartner = isPartnerUser(user);
   /** Onboarding is complete once the booking-service partner profile exists. */
@@ -284,7 +290,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const libraryItems = showSuggestPlace ? [...libraryNav, premiumLibraryNav] : libraryNav;
 
   const handleLogout = () => {
-    logout(clearSession, () => router.push("/"));
+    void logout(clearSession, () => router.push("/"));
+  };
+
+  const handleLogoutAll = () => {
+    if (!window.confirm("Log out of all devices? This revokes every refresh session.")) return;
+    void logoutAllDevices(clearSession, () => router.push("/"));
   };
 
   const firstName = user?.fullName?.split(" ")[0] ?? "Traveler";
@@ -438,9 +449,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ) : (
           /* ── Traveler Nav ── */
           <nav className="flex flex-1 flex-col overflow-y-auto">
-            {primaryNav.map((item) => (
-              <NavLink key={item.href} item={item} pathname={p} />
-            ))}
+            {primaryNav.map((item) => {
+              const isPlanner = item.href === "/planner";
+              if (isPlanner && !isPro) {
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => setShowPlannerUpgrade(true)}
+                    className="relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-white/35 transition-colors hover:text-white/55"
+                  >
+                    <item.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
+                    <span className="flex-1">{item.label}</span>
+                    <Lock className="h-3.5 w-3.5 text-accent/80" />
+                  </button>
+                );
+              }
+              return <NavLink key={item.href} item={item} pathname={p} />;
+            })}
 
             <NavSection label="Your Library" />
             {libraryItems.map((item) => (
@@ -504,15 +530,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <LogOut className="h-[17px] w-[17px]" strokeWidth={1.75} />
           Log out
         </button>
+        <button
+          type="button"
+          onClick={handleLogoutAll}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-white/20 transition-colors hover:bg-red-500/10 hover:text-red-400"
+        >
+          Log out all devices
+        </button>
       </aside>
 
       {/* ── Mobile Bottom Nav ──────────────────────────── */}
       <nav className="fixed bottom-4 left-4 right-4 z-40 flex justify-around rounded-2xl border border-white/8 bg-[#111827]/90 px-2 py-2 backdrop-blur-2xl lg:hidden">
         {mobileNav.map((item) => {
+          const isPlanner = item.href === "/planner";
           const active =
             "match" in item
               ? (item as { match: (p: string) => boolean }).match(p)
               : p === item.href || p.startsWith(`${item.href}/`);
+          if (isPlanner && !isPro) {
+            return (
+              <button
+                key={item.href}
+                type="button"
+                onClick={() => setShowPlannerUpgrade(true)}
+                className="flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-medium text-white/30"
+              >
+                <item.icon className="h-5 w-5" strokeWidth={1.75} />
+                {item.label}
+              </button>
+            );
+          }
           return (
             <Link
               key={item.href}
@@ -533,6 +580,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="relative z-[1] min-h-screen pb-24 pt-4 lg:ml-[260px] lg:pb-8 lg:pr-6 lg:pt-6">
         <div className="mx-auto max-w-7xl px-4 lg:px-0">{children}</div>
       </main>
+      <PremiumUpgradeModal open={showPlannerUpgrade} onClose={() => setShowPlannerUpgrade(false)} />
     </div>
   );
 }

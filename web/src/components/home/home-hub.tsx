@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { useTravelStats } from "@/hooks/use-travel-stats";
 import { JourneyKickoffCard } from "@/components/home/travel-stats-grid";
 import { INTEREST_META } from "@/lib/constants/interests";
+import { PREMIUM_PRICE } from "@/lib/constants/subscription";
 import type { TravelInterest } from "@/lib/types";
 import {
   MapPin,
@@ -175,7 +176,7 @@ export function HomeHub() {
                 Unlock ExploreNEXT Pro
               </p>
               <p className="text-xs text-white/45">
-                Early access to deals, priority support, and exclusive destinations. From $9/mo
+                Early access to deals, priority support, and exclusive destinations. From ₹{PREMIUM_PRICE}/mo
               </p>
             </div>
           </div>

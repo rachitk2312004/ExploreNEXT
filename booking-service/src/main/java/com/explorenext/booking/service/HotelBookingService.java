@@ -13,10 +13,17 @@ import com.explorenext.booking.enums.HotelBookingStatus;
 import com.explorenext.booking.enums.NotificationType;
 import com.explorenext.booking.enums.PropertyStatus;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.finance.checkout.BookingCheckoutService;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
+import com.explorenext.booking.idempotency.BookingIdempotencyService;
+import com.explorenext.booking.platform.dto.CancellationResult;
+import com.explorenext.booking.platform.enums.PlatformEntityType;
+import com.explorenext.booking.platform.service.CancellationRefundService;
 import com.explorenext.booking.repository.HotelBookingRepository;
 import com.explorenext.booking.repository.HotelRoomRepository;
 import com.explorenext.booking.repository.PartnerSettingsRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -44,9 +51,22 @@ public class HotelBookingService {
     private final NotificationService notificationService;
     private final HotelMapper mapper;
     private final AppProperties props;
+    private final BookingCheckoutService bookingCheckoutService;
+    private final BookingIdempotencyService bookingIdempotencyService;
+    private final ObjectProvider<CancellationRefundService> cancellationRefundService;
 
     @Transactional
     public HotelBookingResponse create(UUID userId, HotelBookingRequest req) {
+        String idempotencyKey = bookingIdempotencyService.requireKey(req.getIdempotencyKey());
+        String fingerprint = BookingIdempotencyService.fingerprint(
+                req.getRoomId(), req.getCheckIn(), req.getCheckOut(), req.getRooms(), req.getGuests(),
+                req.getExtraBeds(), req.getCouponCode());
+        var replayId = bookingIdempotencyService.findReplayBookingId(
+                userId, BookingIdempotencyService.OP_HOTEL_CREATE, idempotencyKey, fingerprint);
+        if (replayId.isPresent()) {
+            return responseWithCheckout(replayId.get(), userId);
+        }
+
         if (req.getCheckIn().isBefore(LocalDate.now())) {
             throw new BookingException("Check-in cannot be in the past", HttpStatus.BAD_REQUEST);
         }
@@ -77,15 +97,18 @@ public class HotelBookingService {
         PriceBreakdownResponse price = pricingService.quote(room, req.getCheckIn(), req.getCheckOut(),
                 rooms, req.getGuests(), req.getExtraBeds(), req.getCouponCode());
 
-        boolean autoConfirm = settingsRepository.findByPartnerIdAndDeletedFalse(hotel.getPartner().getId())
-                .map(s -> s.isAutoConfirmBookings()).orElse(true);
+        // Always PENDING until payment is captured; inventory held until holdExpiresAt.
+        int holdMinutes = props.getPayment().getCheckoutTimeoutMinutes() != null
+                ? props.getPayment().getCheckoutTimeoutMinutes()
+                : props.getHotel().getHoldMinutes();
+        Instant holdExpires = Instant.now().plusSeconds(holdMinutes * 60L);
 
         HotelBooking booking = HotelBooking.builder()
                 .userId(userId)
                 .hotelId(hotel.getId())
                 .roomId(room.getId())
                 .partnerId(hotel.getPartner().getId())
-                .status(autoConfirm ? HotelBookingStatus.CONFIRMED : HotelBookingStatus.PENDING)
+                .status(HotelBookingStatus.PENDING)
                 .checkIn(req.getCheckIn())
                 .checkOut(req.getCheckOut())
                 .nights(price.getNights())
@@ -108,10 +131,25 @@ public class HotelBookingService {
                 .taxAmount(price.getTaxAmount())
                 .securityDeposit(price.getSecurityDeposit())
                 .totalAmount(price.getTotal())
-                .confirmedAt(autoConfirm ? Instant.now() : null)
-                .holdExpiresAt(autoConfirm ? null : Instant.now().plusSeconds(props.getHotel().getHoldMinutes() * 60L))
+                .confirmedAt(null)
+                .holdExpiresAt(holdExpires)
                 .build();
         booking = bookingRepository.save(booking);
+
+        UUID winnerId = bookingIdempotencyService.recordOrReplay(
+                userId, BookingIdempotencyService.OP_HOTEL_CREATE, idempotencyKey,
+                fingerprint, PlatformEntityType.HOTEL, booking.getId());
+        if (!winnerId.equals(booking.getId())) {
+            booking.setDeleted(true);
+            booking.setDeletedAt(Instant.now());
+            bookingRepository.save(booking);
+            return responseWithCheckout(winnerId, userId);
+        }
+
+        PaymentCheckoutDetails checkout = bookingCheckoutService.startCheckout(
+                PlatformEntityType.HOTEL, booking.getId(), userId);
+        // Reload in case MOCK provider auto-captured and confirmed the booking.
+        booking = bookingRepository.findByIdAndDeletedFalse(booking.getId()).orElse(booking);
 
         notificationService.notify(hotel.getPartner().getUserId(), NotificationType.NEW_BOOKING,
                 "New hotel booking",
@@ -119,7 +157,18 @@ public class HotelBookingService {
                 booking.getId());
         maybeLowInventory(room, req.getCheckIn(), req.getCheckOut(), hotel);
 
-        return mapper.toBooking(booking, hotel.getName(), room.getName());
+        return mapper.toBooking(booking, hotel.getName(), room.getName(), checkout);
+    }
+
+    private HotelBookingResponse responseWithCheckout(UUID bookingId, UUID userId) {
+        HotelBooking booking = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!booking.getUserId().equals(userId)) {
+            throw new BookingException("Not your booking", HttpStatus.FORBIDDEN);
+        }
+        PaymentCheckoutDetails checkout = bookingCheckoutService.startCheckout(
+                PlatformEntityType.HOTEL, bookingId, userId);
+        return toResponse(booking).toBuilder().checkout(checkout).build();
     }
 
     @Transactional
@@ -128,6 +177,7 @@ public class HotelBookingService {
         if (b.getStatus() != HotelBookingStatus.PENDING) {
             throw new BookingException("Only pending bookings can be confirmed", HttpStatus.BAD_REQUEST);
         }
+        bookingCheckoutService.requireCapturedPayment(PlatformEntityType.HOTEL, bookingId);
         b.setStatus(HotelBookingStatus.CONFIRMED);
         b.setConfirmedAt(Instant.now());
         b.setHoldExpiresAt(null);
@@ -139,23 +189,29 @@ public class HotelBookingService {
 
     @Transactional
     public HotelBookingResponse cancelByGuest(UUID userId, UUID bookingId, String reason) {
-        HotelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+        HotelBooking existing = bookingRepository.findByIdAndDeletedFalse(bookingId)
                 .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
-        if (!b.getUserId().equals(userId)) {
+        if (!existing.getUserId().equals(userId)) {
             throw new BookingException("Not your booking", HttpStatus.FORBIDDEN);
         }
-        applyCancellation(b, reason);
-        notifyPartner(b, "Booking cancelled", "A guest cancelled their booking.");
-        return toResponse(b);
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsGuest(PlatformEntityType.HOTEL, bookingId, userId, reason);
+        HotelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!result.isAlreadyCancelled()) {
+            notifyPartner(b, "Booking cancelled", "A guest cancelled their booking.");
+        }
+        return withRefund(toResponse(b), result);
     }
 
     @Transactional
     public HotelBookingResponse cancelByPartner(Partner partner, UUID bookingId, String reason) {
-        HotelBooking b = requirePartnerBooking(partner, bookingId);
-        applyCancellation(b, reason);
-        notificationService.notify(b.getUserId(), NotificationType.BOOKING_CANCELLED,
-                "Booking cancelled", "Your booking was cancelled by the host" + (reason == null ? "." : ": " + reason), b.getId());
-        return toResponse(b);
+        requirePartnerBooking(partner, bookingId);
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsPartner(PlatformEntityType.HOTEL, bookingId, partner.getUserId(), reason);
+        HotelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        return withRefund(toResponse(b), result);
     }
 
     @Transactional
@@ -234,7 +290,18 @@ public class HotelBookingService {
         }
     }
 
-    private void applyCancellation(HotelBooking b, String reason) {
+    /**
+     * Inventory/status cancel only — no refund orchestration.
+     *
+     * @return true if this call cancelled the booking; false if already cancelled/refunded
+     */
+    @Transactional
+    public boolean cancelInventoryOnly(UUID bookingId, String reason) {
+        HotelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == HotelBookingStatus.CANCELLED || b.getStatus() == HotelBookingStatus.REFUNDED) {
+            return false;
+        }
         if (b.getStatus().isTerminated()) {
             throw new BookingException("Booking is already closed", HttpStatus.BAD_REQUEST);
         }
@@ -245,6 +312,18 @@ public class HotelBookingService {
         b.setCancelledAt(Instant.now());
         b.setCancellationReason(reason);
         b.setHoldExpiresAt(null);
+        bookingRepository.save(b);
+        return true;
+    }
+
+    @Transactional
+    public void markRefunded(UUID bookingId) {
+        HotelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == HotelBookingStatus.REFUNDED) {
+            return;
+        }
+        b.setStatus(HotelBookingStatus.REFUNDED);
         bookingRepository.save(b);
     }
 
@@ -278,5 +357,17 @@ public class HotelBookingService {
         String roomName = room != null ? room.getName() : null;
         String hotelName = room != null ? room.getHotel().getName() : null;
         return mapper.toBooking(b, hotelName, roomName);
+    }
+
+    private HotelBookingResponse withRefund(HotelBookingResponse response, CancellationResult result) {
+        if (result == null) {
+            return response;
+        }
+        return response.toBuilder()
+                .refundId(result.getRefundId())
+                .refundStatus(result.getRefundStatus() != null ? result.getRefundStatus().name() : null)
+                .refundAmount(result.getRefundAmount())
+                .refundPolicyNote(result.getPolicyNote())
+                .build();
     }
 }

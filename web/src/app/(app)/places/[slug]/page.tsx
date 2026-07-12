@@ -8,7 +8,6 @@ import { getPlace } from "@/lib/api/places";
 import { PlaceGallery } from "@/components/places/place-gallery";
 import { PlaceInfoPanel } from "@/components/places/place-info-panel";
 import { ReviewFormModal } from "@/components/places/review-form-modal";
-import { useAuthStore } from "@/store/auth-store";
 import { useSavedPlacesStore } from "@/store/saved-places-store";
 import { Button } from "@/components/ui/button";
 import { BadgeCheck, Star, MapPin, Navigation } from "lucide-react";
@@ -25,7 +24,6 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ slug: st
   const { slug } = use(params);
   const [tab, setTab] = useState<Tab>("about");
   const [reviewOpen, setReviewOpen] = useState(false);
-  const user = useAuthStore((s) => s.user);
   const { toggle, isSaved } = useSavedPlacesStore();
 
   const { data, isLoading } = useQuery({
@@ -34,9 +32,6 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ slug: st
   });
 
   const place = data?.data;
-  const isPremium =
-    user?.subscriptionType === "PREMIUM" ||
-    user?.roles?.includes("SUBSCRIBED_USER");
 
   if (isLoading) {
     return (
@@ -231,7 +226,6 @@ export default function PlaceDetailPage({ params }: { params: Promise<{ slug: st
         onClose={() => setReviewOpen(false)}
         placeId={place.id}
         placeName={place.name}
-        isPremium={!!isPremium}
       />
     </div>
   );

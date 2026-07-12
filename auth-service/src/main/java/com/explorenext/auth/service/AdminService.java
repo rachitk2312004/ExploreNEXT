@@ -12,6 +12,7 @@ import com.explorenext.auth.mapper.UserMapper;
 import com.explorenext.auth.repository.PartnerProfileRepository;
 import com.explorenext.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -22,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class AdminService {
 
     private final PartnerProfileRepository partnerProfileRepository;
@@ -30,6 +30,22 @@ public class AdminService {
     private final UserMapper userMapper;
     private final SubscriptionService subscriptionService;
     private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
+
+    public AdminService(
+            PartnerProfileRepository partnerProfileRepository,
+            UserRepository userRepository,
+            UserMapper userMapper,
+            SubscriptionService subscriptionService,
+            PasswordEncoder passwordEncoder,
+            @Lazy AuthService authService) {
+        this.partnerProfileRepository = partnerProfileRepository;
+        this.userRepository = userRepository;
+        this.userMapper = userMapper;
+        this.subscriptionService = subscriptionService;
+        this.passwordEncoder = passwordEncoder;
+        this.authService = authService;
+    }
 
     @Transactional(readOnly = true)
     public Page<PartnerProfile> listPendingPartners(Pageable pageable) {
@@ -63,6 +79,9 @@ public class AdminService {
             user.getPartnerProfile().setStatus(PartnerStatus.SUSPENDED);
         }
         userRepository.save(user);
+        if (suspend) {
+            authService.logoutAllDevices(userId);
+        }
         return userMapper.toResponse(user);
     }
 
@@ -130,6 +149,7 @@ public class AdminService {
             user.setBookingPartnerStatus(PartnerStatus.SUSPENDED);
         }
         userRepository.save(user);
+        authService.logoutAllDevices(userId);
     }
 
     @Transactional(readOnly = true)

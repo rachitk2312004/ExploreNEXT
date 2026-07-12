@@ -48,7 +48,8 @@ export default function TermsPage() {
 
         <SubSection title="Account termination">
           <p>
-            You may delete your account at any time through Settings → Account → Delete Account.
+            You may request account closure by contacting ExploreNEXT support. Self-service
+            account deletion from Settings is not currently available.
             We may suspend or terminate your account if you violate these Terms, engage in fraud,
             or use the platform in a way that harms other users or our partners.
           </p>

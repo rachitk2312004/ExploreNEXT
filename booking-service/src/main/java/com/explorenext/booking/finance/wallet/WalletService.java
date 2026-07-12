@@ -55,8 +55,46 @@ public class WalletService {
                 "Settlement released to available balance");
     }
 
+    /**
+     * Claws back partner earnings after a refund. Prefers pending balance, then available/withdrawable.
+     */
+    @Transactional
+    public void debitForRefund(UUID partnerId, BigDecimal amount, UUID orderId, String description) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        PartnerWallet wallet = getOrCreateWallet(partnerId);
+        BigDecimal remaining = amount;
+
+        BigDecimal fromPending = wallet.getPendingBalance().min(remaining);
+        if (fromPending.compareTo(BigDecimal.ZERO) > 0) {
+            wallet.setPendingBalance(wallet.getPendingBalance().subtract(fromPending));
+            remaining = remaining.subtract(fromPending);
+        }
+        if (remaining.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal fromAvailable = wallet.getAvailableBalance().min(remaining);
+            wallet.setAvailableBalance(wallet.getAvailableBalance().subtract(fromAvailable));
+            wallet.setWithdrawableBalance(wallet.getWithdrawableBalance().min(wallet.getAvailableBalance()));
+            // Keep withdrawable in sync when available drops below it
+            if (wallet.getWithdrawableBalance().compareTo(wallet.getAvailableBalance()) > 0) {
+                wallet.setWithdrawableBalance(wallet.getAvailableBalance());
+            }
+            remaining = remaining.subtract(fromAvailable);
+        }
+        walletRepository.save(wallet);
+        recordTx(wallet, partnerId, orderId, null, null, WalletTransactionType.REFUND, amount,
+                description != null ? description : "Refund clawback");
+        if (remaining.compareTo(BigDecimal.ZERO) > 0) {
+            // Ledger may go negative only in the transaction record; balances are floored at zero above.
+            // Log for ops reconciliation when wallet had insufficient funds.
+        }
+    }
+
     @Transactional
     public void debitForPayout(UUID partnerId, BigDecimal amount, UUID payoutId) {
+        if (transactionRepository.existsByPayoutIdAndTypeAndDeletedFalse(payoutId, WalletTransactionType.PAYOUT)) {
+            return;
+        }
         PartnerWallet wallet = getOrCreateWallet(partnerId);
         if (wallet.getWithdrawableBalance().compareTo(amount) < 0) {
             throw new BookingException("Insufficient withdrawable balance", HttpStatus.BAD_REQUEST);
@@ -66,6 +104,26 @@ public class WalletService {
         walletRepository.save(wallet);
         recordTx(wallet, partnerId, null, null, payoutId, WalletTransactionType.PAYOUT, amount.negate(),
                 "Payout debit");
+    }
+
+    /**
+     * Restores withdrawable/available balances after a failed payout rail attempt.
+     * Idempotent: no-op if debit never happened or adjustment already recorded.
+     */
+    @Transactional
+    public void creditBackFailedPayout(UUID partnerId, BigDecimal amount, UUID payoutId) {
+        if (!transactionRepository.existsByPayoutIdAndTypeAndDeletedFalse(payoutId, WalletTransactionType.PAYOUT)) {
+            return;
+        }
+        if (transactionRepository.existsByPayoutIdAndTypeAndDeletedFalse(payoutId, WalletTransactionType.ADJUSTMENT)) {
+            return;
+        }
+        PartnerWallet wallet = getOrCreateWallet(partnerId);
+        wallet.setWithdrawableBalance(wallet.getWithdrawableBalance().add(amount));
+        wallet.setAvailableBalance(wallet.getAvailableBalance().add(amount));
+        walletRepository.save(wallet);
+        recordTx(wallet, partnerId, null, null, payoutId, WalletTransactionType.ADJUSTMENT, amount,
+                "Payout failure credit-back");
     }
 
     @Transactional(readOnly = true)

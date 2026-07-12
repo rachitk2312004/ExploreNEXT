@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
-import { notificationsUnreadCount } from "@/lib/api/hotels";
+import { notificationsUnreadCount } from "@/lib/api/notifications";
 import { cn } from "@/lib/utils";
 
 export function NotificationsLink() {

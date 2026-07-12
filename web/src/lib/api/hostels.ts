@@ -169,6 +169,10 @@ export interface HostelBooking {
   checkedOutAt?: string;
   holdExpiresAt?: string;
   createdAt?: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface BedCalendarDay {
@@ -347,6 +351,7 @@ export async function createHostelBooking(payload: {
   guestName?: string;
   guestEmail?: string;
   notes?: string;
+  idempotencyKey?: string;
 }) {
   const { data } = await bookingApi.post<ApiResponse<HostelBooking>>("/api/v1/hostel-bookings", payload);
   return data;

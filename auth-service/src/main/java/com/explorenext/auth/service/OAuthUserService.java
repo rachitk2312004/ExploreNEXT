@@ -41,6 +41,7 @@ public class OAuthUserService {
 
     @Transactional
     public User resolveGoogleUser(GoogleUserInfo googleUser) {
+        requireGoogleEmailVerified(googleUser);
         return socialAccountRepository.findByProviderAndProviderUserIdWithUser(SocialProvider.GOOGLE, googleUser.googleId())
                 .map(SocialAccount::getUser)
                 .or(() -> userRepository.findByProviderIdWithRoles(googleUser.googleId()))
@@ -48,6 +49,22 @@ public class OAuthUserService {
                 .or(() -> userRepository.findByEmailWithRoles(googleUser.email()))
                 .map(existing -> linkGoogleAccount(existing, googleUser))
                 .orElseGet(() -> createGoogleUser(googleUser));
+    }
+
+    /**
+     * Google accounts are trusted only when Google explicitly reports {@code email_verified=true}.
+     * Missing/false claims must not create, link, activate, or lead to token issuance.
+     */
+    static void requireGoogleEmailVerified(GoogleUserInfo googleUser) {
+        if (googleUser == null || googleUser.email() == null || googleUser.email().isBlank()) {
+            throw new AuthException("Google account email is required",
+                    ErrorCode.AUTHENTICATION_ERROR, HttpStatus.UNAUTHORIZED);
+        }
+        if (!googleUser.emailVerified()) {
+            throw new AuthException(
+                    "Google account email is not verified. Verify the email with Google and try again.",
+                    ErrorCode.AUTHENTICATION_ERROR, HttpStatus.UNAUTHORIZED);
+        }
     }
 
     private User linkGoogleAccount(User user, GoogleUserInfo googleUser) {
@@ -61,7 +78,7 @@ public class OAuthUserService {
         }
 
         user.setEmailVerified(true);
-        user.setActive(user.getPartnerProfile() == null);
+        // Do not change active/suspension state on Google link — preserve admin suspension.
         applyGoogleProfile(user, googleUser);
         ensureGoogleSocialAccount(user, googleUser);
         return userRepository.save(user);
@@ -91,6 +108,7 @@ public class OAuthUserService {
         user.setSubscription(Subscription.builder()
                 .user(user)
                 .type(SubscriptionType.FREE)
+                .status(com.explorenext.auth.enums.SubscriptionStatus.FREE)
                 .active(true)
                 .startDate(Instant.now())
                 .build());

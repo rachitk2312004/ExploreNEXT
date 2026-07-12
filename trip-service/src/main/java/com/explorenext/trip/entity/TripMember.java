@@ -21,6 +21,9 @@ public class TripMember extends BaseEntity {
     private Trip trip;
     @Column(name = "saved_member_id")
     private UUID savedMemberId;
+    /** ExploreNEXT user account linked to this companion, if any. */
+    @Column(name = "linked_user_id")
+    private UUID linkedUserId;
     @Column(name = "full_name", nullable = false)
     private String fullName;
     @Enumerated(EnumType.STRING)

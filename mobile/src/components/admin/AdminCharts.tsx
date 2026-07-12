@@ -12,7 +12,7 @@ export function AdminKpiCard({
   emoji: string;
   label: string;
   value: string;
-  trend: string;
+  trend?: string;
   trendUp?: boolean;
 }) {
   return (
@@ -22,9 +22,11 @@ export function AdminKpiCard({
       </View>
       <Text style={[typography.displayM, { color: colors.accent, marginTop: spacing.sm }]}>{value}</Text>
       <Text style={[typography.labelS, { color: colors.textSecondary }]}>{label}</Text>
-      <Text style={[typography.labelS, { color: trendUp ? colors.success : colors.danger, marginTop: 4 }]}>
-        {trend}
-      </Text>
+      {trend ? (
+        <Text style={[typography.labelS, { color: trendUp ? colors.success : colors.danger, marginTop: 4 }]}>
+          {trend}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -38,6 +40,16 @@ export function DualLineChart({
   revenue: number[];
   users: number[];
 }) {
+  if (!revenue.length || !users.length) {
+    return (
+      <View style={styles.chartCard}>
+        <Text style={typography.headingS}>Revenue & users</Text>
+        <Text style={[typography.bodyS, { color: colors.textMuted, marginTop: spacing.md }]}>
+          Chart data unavailable.
+        </Text>
+      </View>
+    );
+  }
   const max = Math.max(...revenue, ...users, 1);
   const revPts = revenue.map((v, i) => {
     const x = labels.length > 1 ? (i / (labels.length - 1)) * 100 : 50;
@@ -78,6 +90,16 @@ export function DualLineChart({
 }
 
 export function BookingDonut({ segments }: { segments: { label: string; value: number; color: string }[] }) {
+  if (!segments.length) {
+    return (
+      <View style={styles.chartCard}>
+        <Text style={typography.headingS}>Booking distribution</Text>
+        <Text style={[typography.bodyS, { color: colors.textMuted, marginTop: spacing.md }]}>
+          Distribution data unavailable.
+        </Text>
+      </View>
+    );
+  }
   const total = segments.reduce((s, x) => s + x.value, 0) || 1;
   let offset = 0;
   const r = 40;

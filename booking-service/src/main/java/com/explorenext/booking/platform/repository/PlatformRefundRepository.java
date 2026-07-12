@@ -20,4 +20,19 @@ public interface PlatformRefundRepository extends JpaRepository<PlatformRefund, 
 
     boolean existsByEntityTypeAndBookingIdAndStatusInAndDeletedFalse(
             PlatformEntityType entityType, UUID bookingId, List<RefundStatus> statuses);
+
+    boolean existsByEntityTypeAndBookingIdAndStatusInAndIdNotAndDeletedFalse(
+            PlatformEntityType entityType, UUID bookingId, List<RefundStatus> statuses, UUID id);
+
+    Optional<PlatformRefund> findByIdempotencyKeyAndDeletedFalse(String idempotencyKey);
+
+    Optional<PlatformRefund> findFirstByEntityTypeAndBookingIdAndDeletedFalseOrderByCreatedAtDesc(
+            PlatformEntityType entityType, UUID bookingId);
+
+    Optional<PlatformRefund> findByProviderRefundIdAndDeletedFalse(String providerRefundId);
+
+    List<PlatformRefund> findByFinancePaymentIdAndDeletedFalseOrderByCreatedAtDesc(UUID financePaymentId);
+
+    List<PlatformRefund> findByStatusInAndDeletedFalseAndUpdatedAtBefore(
+            List<RefundStatus> statuses, java.time.Instant updatedBefore);
 }

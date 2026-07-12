@@ -209,7 +209,7 @@ export async function reserveBooking(payload: {
 
 export async function confirmBooking(id: string, transactionRef?: string) {
   const { data } = await bookingApi.post<ApiResponse<BookingDetail>>(`/api/v1/bookings/${id}/confirm`, {
-    paymentMethod: "MOCK",
+    paymentMethod: "RAZORPAY",
     transactionRef: transactionRef ?? `PAY-${Date.now()}`,
   });
   return data;

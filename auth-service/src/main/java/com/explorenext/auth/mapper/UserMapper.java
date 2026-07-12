@@ -4,12 +4,17 @@ import com.explorenext.auth.dto.response.UserResponse;
 import com.explorenext.auth.entity.User;
 import com.explorenext.auth.enums.RoleName;
 import com.explorenext.auth.enums.SubscriptionType;
+import com.explorenext.auth.subscription.SubscriptionLifecycleService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.stream.Collectors;
 
 @Component
+@RequiredArgsConstructor
 public class UserMapper {
+
+    private final SubscriptionLifecycleService lifecycleService;
 
     public UserResponse toResponse(User user) {
         UserResponse.ProfileResponse profile = null;
@@ -41,7 +46,7 @@ public class UserMapper {
         boolean subActive = false;
         if (user.getSubscription() != null) {
             subType = user.getSubscription().getType();
-            subActive = user.getSubscription().isActive();
+            subActive = lifecycleService.isPremiumEntitled(user.getSubscription());
         }
 
         return UserResponse.builder()

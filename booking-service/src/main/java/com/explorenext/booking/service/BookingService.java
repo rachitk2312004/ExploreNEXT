@@ -104,30 +104,13 @@ public class BookingService {
 
     @Transactional
     public BookingResponse confirm(UUID bookingId, ConfirmBookingRequest req, UUID userId) {
-        Booking booking = requireUserBooking(bookingId, userId);
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new BookingException("Booking is not pending", HttpStatus.BAD_REQUEST);
-        }
-        reserveInventoryUnits(booking);
-        booking.setStatus(BookingStatus.CONFIRMED);
-        booking.setConfirmedAt(Instant.now());
-        lockService.releaseLock(booking.getLockKey());
-        booking.setLockKey(null);
-        Payment payment = Payment.builder()
-                .booking(booking)
-                .amount(booking.getTotalAmount())
-                .status(PaymentStatus.COMPLETED)
-                .paymentMethod(req.getPaymentMethod())
-                .transactionRef(req.getTransactionRef())
-                .paidAt(Instant.now())
-                .build();
-        booking.getPayments().add(payment);
-        paymentRepository.save(payment);
-        Booking saved = bookingRepository.save(booking);
-        notificationService.notify(userId, NotificationType.BOOKING_CONFIRMED,
-                "Booking confirmed", "Your booking has been confirmed.", saved.getId());
-        availabilitySyncService.publishBookingUpdate(saved.getId(), mapper.toBooking(saved));
-        return mapper.toBooking(saved);
+        // Legacy inventory confirm must not invent a completed payment. Vertical bookings use
+        // finance checkout + Razorpay verify (BookingPaymentBridge). Direct confirm is retired.
+        throw new BookingException(
+                "Direct booking confirmation is disabled. Complete payment via the finance checkout "
+                        + "returned by vertical booking APIs.",
+                HttpStatus.GONE,
+                "LEGACY_CONFIRM_DISABLED");
     }
 
     @Transactional

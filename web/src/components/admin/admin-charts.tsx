@@ -1,6 +1,5 @@
 "use client";
 
-import { TOP_DESTINATIONS } from "@/lib/admin/demo-data";
 import { cn } from "@/lib/utils";
 
 export function DualLineChart({
@@ -12,6 +11,14 @@ export function DualLineChart({
   users: number[];
   revenue: number[];
 }) {
+  if (!users.length || !revenue.length) {
+    return (
+      <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6">
+        <h3 className="font-display text-base font-bold text-white">User Growth & Revenue</h3>
+        <p className="mt-4 text-sm text-white/40">Chart data unavailable.</p>
+      </div>
+    );
+  }
   const maxU = Math.max(...users, 1);
   const maxR = Math.max(...revenue, 1);
   const ptsU = users.map((v, i) => `${(i / Math.max(users.length - 1, 1)) * 100},${100 - (v / maxU) * 85}`).join(" ");
@@ -34,6 +41,14 @@ export function DualLineChart({
 }
 
 export function CategoryBarChart({ data }: { data: { label: string; value: number }[] }) {
+  if (!data.length) {
+    return (
+      <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6">
+        <h3 className="font-display text-base font-bold text-white">Bookings by Category</h3>
+        <p className="mt-4 text-sm text-white/40">No category data.</p>
+      </div>
+    );
+  }
   const max = Math.max(...data.map((d) => d.value), 1);
   return (
     <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6">
@@ -80,13 +95,25 @@ export function SubscriptionPieChart({ premium, free }: { premium: number; free:
   );
 }
 
-export function DestinationsBarChart() {
-  const max = TOP_DESTINATIONS[0].trips;
+export function DestinationsBarChart({
+  data = [],
+}: {
+  data?: { name: string; trips: number }[];
+}) {
+  if (!data.length) {
+    return (
+      <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6 lg:col-span-2">
+        <h3 className="font-display text-base font-bold text-white">Top Destinations by Trips</h3>
+        <p className="mt-4 text-sm text-white/40">No destination data.</p>
+      </div>
+    );
+  }
+  const max = Math.max(...data.map((d) => d.trips), 1);
   return (
     <div className="rounded-2xl border border-white/6 bg-[#111827]/60 p-6 lg:col-span-2">
       <h3 className="font-display text-base font-bold text-white">Top Destinations by Trips</h3>
       <ul className="mt-4 space-y-2.5">
-        {TOP_DESTINATIONS.map((d, i) => (
+        {data.map((d, i) => (
           <li key={d.name} className="flex items-center gap-3">
             <span className="w-5 text-xs font-mono-data font-bold text-white/25">{i + 1}</span>
             <span className="w-28 shrink-0 text-sm text-white/70">{d.name}</span>

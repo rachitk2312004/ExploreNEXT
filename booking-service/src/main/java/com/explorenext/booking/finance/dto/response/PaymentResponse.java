@@ -28,4 +28,11 @@ public class PaymentResponse {
     private Instant failedAt;
     private String failureReason;
     private Instant createdAt;
+
+    /** Public Razorpay key id for Checkout (never the secret). */
+    private String checkoutKey;
+    /** Provider receipt / reference shown in Checkout. */
+    private String receipt;
+    /** Amount in minor units (paise) for Razorpay Checkout. */
+    private Long amountMinor;
 }

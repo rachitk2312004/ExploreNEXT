@@ -51,12 +51,45 @@ app:
   booking-service-base-url: ${BOOKING_SERVICE_BASE_URL:http://localhost:8083}
   open-weather-api-key: ${OPENWEATHER_API_KEY:}
   google-maps-api-key: ${GOOGLE_MAPS_API_KEY:}
+  internal-service-key: ${INTERNAL_SERVICE_KEY:explorenext-internal-dev}
+  notification-service-base-url: ${NOTIFICATION_SERVICE_BASE_URL:http://localhost:8085}
+  trip-reminder-cron: ${TRIP_REMINDER_CRON:0 0 9 * * *}
+  notification-outbox:
+    poll-ms: ${NOTIFICATION_OUTBOX_POLL_MS:5000}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
+    batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:50}
+    lease-seconds: ${NOTIFICATION_OUTBOX_LEASE_SECONDS:60}
+    worker-id: ${NOTIFICATION_OUTBOX_WORKER_ID:}
+  auth-service:
+    base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:8080}
+    entitlement-check-enabled: ${AUTH_ENTITLEMENT_CHECK_ENABLED:true}
+    entitlement-cache-ttl-seconds: ${AUTH_ENTITLEMENT_CACHE_TTL_SECONDS:60}
   budget:
     food-per-person-per-day: ${BUDGET_FOOD_PER_DAY:800}
     stay-per-night-low: ${BUDGET_STAY_LOW:1200}
     stay-per-night-medium: ${BUDGET_STAY_MEDIUM:2500}
     stay-per-night-luxury: ${BUDGET_STAY_LUXURY:6000}
     emergency-buffer-percent: 12
+  ai:
+    provider: ${AI_PROVIDER:MOCK}
+    timeout-ms: ${AI_TIMEOUT_MS:30000}
+    max-tokens: ${AI_MAX_TOKENS:1024}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+  emergency:
+    provider: ${EMERGENCY_PROVIDER:GOOGLE_PLACES}
+    search-radius-meters: ${EMERGENCY_SEARCH_RADIUS_M:8000}
+    max-results: ${EMERGENCY_MAX_RESULTS:8}
+    cache-ttl-hours: ${EMERGENCY_CACHE_TTL_HOURS:24}
+    timeout-ms: ${EMERGENCY_TIMEOUT_MS:12000}
+    helplines:
+      IN:
+        - { name: "National Emergency Number", number: "112" }
+        - { name: "Police", number: "100" }
+        - { name: "Fire", number: "101" }
+        - { name: "Ambulance", number: "108" }
 
 springdoc:
   swagger-ui:

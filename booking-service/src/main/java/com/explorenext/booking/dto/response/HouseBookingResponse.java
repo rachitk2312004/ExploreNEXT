@@ -1,14 +1,16 @@
 package com.explorenext.booking.dto.response;
 
 import com.explorenext.booking.enums.HotelBookingStatus;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class HouseBookingResponse {
@@ -33,4 +35,9 @@ public class HouseBookingResponse {
     private Instant checkedOutAt;
     private Instant holdExpiresAt;
     private Instant createdAt;
+    private PaymentCheckoutDetails checkout;
+    private UUID refundId;
+    private String refundStatus;
+    private BigDecimal refundAmount;
+    private String refundPolicyNote;
 }

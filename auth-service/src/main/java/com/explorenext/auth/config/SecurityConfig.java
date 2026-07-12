@@ -53,7 +53,10 @@ public class SecurityConfig {
             "/api/v1/auth/forgot-password",
             "/api/v1/auth/reset-password",
             "/api/v1/auth/refresh",
+            "/api/v1/auth/logout",
             "/api/v1/auth/oauth/google",
+            "/api/v1/auth/oauth/exchange",
+            "/api/v1/auth/oauth/google/url",
             "/auth/oauth/google",
             "/oauth2/**",
             "/login/oauth2/**",
@@ -65,6 +68,7 @@ public class SecurityConfig {
             "/actuator/health/**",
             "/actuator/info",
             "/actuator/prometheus",
+            "/api/v1/webhooks/razorpay/subscriptions",
             // Internal service-to-service calls: JWT not required; validated by X-Service-Key header
             "/api/v1/internal/**"
     };

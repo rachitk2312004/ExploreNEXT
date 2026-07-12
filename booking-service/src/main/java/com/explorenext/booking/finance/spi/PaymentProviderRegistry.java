@@ -20,11 +20,19 @@ public class PaymentProviderRegistry {
         for (PaymentProvider provider : beans) {
             map.put(provider.providerType(), provider);
         }
-        this.providers = Map.copyOf(map);
-        this.defaultProvider = map.get(PaymentProviderType.MOCK);
-        if (defaultProvider == null) {
-            throw new IllegalStateException("MockPaymentProvider must be registered as the default gateway");
+        if (map.isEmpty()) {
+            throw new IllegalStateException("At least one PaymentProvider bean must be registered");
         }
+        this.providers = Map.copyOf(map);
+        // Prefer MOCK when present (local/test); otherwise Razorpay (production).
+        PaymentProvider preferred = map.get(PaymentProviderType.MOCK);
+        if (preferred == null) {
+            preferred = map.get(PaymentProviderType.RAZORPAY);
+        }
+        if (preferred == null) {
+            preferred = map.values().iterator().next();
+        }
+        this.defaultProvider = preferred;
     }
 
     public PaymentProvider getByType(PaymentProviderType type) {

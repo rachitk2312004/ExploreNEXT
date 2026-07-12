@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,6 +17,8 @@ import {
   type HotelRoom,
   type PriceBreakdown,
 } from "@/lib/api/hotels";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout } from "@/lib/checkout";
 import { MapPin, Star, Users } from "lucide-react";
 
 function isoDate(offsetDays: number) {
@@ -35,6 +37,7 @@ function RoomBooking({ room, hotelId }: { room: HotelRoom; hotelId: string }) {
   const [quote, setQuote] = useState<PriceBreakdown | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const getQuote = async () => {
     if (checkOut <= checkIn) {
@@ -66,15 +69,28 @@ function RoomBooking({ room, hotelId }: { room: HotelRoom; hotelId: string }) {
     }
     setBooking(true);
     try {
-      await createHotelBooking({
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-hotel-${room.id}`);
+      }
+      const res = await createHotelBooking({
         roomId: room.id,
         checkIn,
         checkOut,
         rooms,
         guests,
         couponCode: coupon.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
-      toast.success("Booking created! Check your bookings for status.");
+      const booking = res.data;
+      if (booking?.checkout) {
+        await completeProviderCheckout(booking.checkout, {
+          description: `${booking.hotelName ?? "Hotel"} · ${booking.roomName ?? "Room"}`,
+        });
+        toast.success("Payment successful — booking confirmed!");
+      } else {
+        toast.success("Booking created! Check your bookings for status.");
+      }
+      attemptKeyRef.current = null;
       setQuote(null);
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not complete booking"));

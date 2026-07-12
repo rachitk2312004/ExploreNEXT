@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,8 @@ import {
   type BikeFareQuote,
   type RentalType,
 } from "@/lib/api/bikes";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import { formatInr } from "@/lib/trips/format";
 import { ArrowLeft, Bike } from "lucide-react";
 
@@ -36,6 +38,7 @@ export default function BikeDetailPage({ params }: { params: Promise<{ id: strin
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["bike", id],
@@ -81,6 +84,9 @@ export default function BikeDetailPage({ params }: { params: Promise<{ id: strin
     }
     setBooking(true);
     try {
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-bike-${id}`);
+      }
       const res = await createBikeBooking({
         bikeId: id,
         rentalType,
@@ -89,7 +95,13 @@ export default function BikeDetailPage({ params }: { params: Promise<{ id: strin
         guestName: guestName.trim() || undefined,
         guestPhone: guestPhone.trim() || undefined,
         couponCode: couponCode.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: "Bike rental" });
+      }
+      attemptKeyRef.current = null;
       setBookedId(res.data?.id ?? null);
       toast.success("Reservation confirmed!");
     } catch (e) {

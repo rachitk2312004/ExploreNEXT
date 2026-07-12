@@ -3,8 +3,11 @@ package com.explorenext.auth.config;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Rate limiting readiness — integrate Bucket4j or Redis-based limiter here
- * for production (e.g. per-IP login throttling).
+ * Redis-backed distributed rate limiting for auth abuse surfaces.
+ * <p>
+ * Implementation: {@link com.explorenext.auth.ratelimit.RateLimitFilter} +
+ * {@link com.explorenext.auth.ratelimit.RateLimitService}.
+ * Configuration: {@code app.rate-limit.*} and {@code app.trusted-proxy.*}.
  */
 @Configuration
 public class RateLimitConfig {

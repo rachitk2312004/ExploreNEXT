@@ -16,6 +16,8 @@ import {
   type BusBooking,
   type BusBookingStatus,
 } from "@/lib/api/buses";
+import { getRefundQuote } from "@/lib/api/finance";
+import { cancelToastMessage, formatRefundStatus, isConfirmedRefund } from "@/lib/refund-status";
 import { cn } from "@/lib/utils";
 import { Bus, Search } from "lucide-react";
 
@@ -45,6 +47,7 @@ export default function MyBusBookingsPage() {
   const [tab, setTab] = useState<Tab>("upcoming");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["my-bus-bookings", page],
@@ -67,12 +70,38 @@ export default function MyBusBookingsPage() {
       );
   }, [bookings, tab, search]);
 
-  const onCancel = async (id: string) => {
-    const reason = prompt("Cancellation reason (optional)") ?? undefined;
+  const onCancel = async (b: BusBooking) => {
+    if (cancellingIds.has(b.id)) return;
     try {
-      await cancelMyBusBooking(id, reason);
-      toast.success("Booking cancelled");
-      await refetch();
+      let confirmMsg = "Cancel this booking?";
+      try {
+        const quote = await getRefundQuote("BUS", b.id);
+        const q = quote.data;
+        if (q) {
+          const refundable = Number(q.refundableAmount ?? 0);
+          if (refundable <= 0) {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: none.\n${q.policyNote ?? ""}`;
+          } else {
+            confirmMsg = `Cancel this booking?\n\nEstimated refund: ${q.currency} ${q.refundableAmount}\n${q.policyNote ?? ""}`;
+          }
+        }
+      } catch {
+        confirmMsg = "Cancel this booking? Refund follows the bus policy and is confirmed by the payment provider.";
+      }
+      const reason = prompt("Cancellation reason (optional)") ?? undefined;
+      if (!confirm(confirmMsg)) return;
+      setCancellingIds((prev) => new Set(prev).add(b.id));
+      try {
+        const res = await cancelMyBusBooking(b.id, reason);
+        toast.success(cancelToastMessage(res.data ?? {}));
+        await refetch();
+      } finally {
+        setCancellingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(b.id);
+          return next;
+        });
+      }
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not cancel"));
     }
@@ -125,14 +154,29 @@ export default function MyBusBookingsPage() {
                     Seats: {(b.seats ?? []).map((s) => s.seatNumber).join(", ")}
                     {b.boardingPoint && ` · Board: ${b.boardingPoint}`}
                   </p>
+                  {b.refundStatus && (
+                    <p className="mt-2 text-xs text-text-secondary">
+                      Refund: {formatRefundStatus(b.refundStatus)}
+                      {b.refundAmount != null && Number(b.refundAmount) > 0
+                        ? ` · ${b.currency} ${b.refundAmount}`
+                        : ""}
+                      {isConfirmedRefund(b.refundStatus) ? " (confirmed)" : ""}
+                      {b.refundPolicyNote ? ` — ${b.refundPolicyNote}` : ""}
+                    </p>
+                  )}
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[b.status]}`}>
                   {BUS_BOOKING_STATUS_LABEL[b.status]}
                 </span>
               </div>
               {["REQUESTED", "CONFIRMED"].includes(b.status) && (
-                <Button size="sm" className="mt-3 bg-danger hover:bg-danger/90" onClick={() => onCancel(b.id)}>
-                  Cancel booking
+                <Button
+                  size="sm"
+                  className="mt-3 bg-danger hover:bg-danger/90"
+                  disabled={cancellingIds.has(b.id)}
+                  onClick={() => onCancel(b)}
+                >
+                  {cancellingIds.has(b.id) ? "Cancelling…" : "Cancel booking"}
                 </Button>
               )}
             </div>

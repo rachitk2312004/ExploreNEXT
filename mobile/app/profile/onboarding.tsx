@@ -19,12 +19,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../src/store/auth";
 import {
   completeProfile,
-  upgradeSubscription,
-  uploadDocument,
   type Gender,
   type IdentityType,
   type TravelInterest,
 } from "../../src/lib/api/users";
+import { payForPremiumSubscription } from "../../src/lib/pay-subscription";
+import { getApiErrorMessage } from "../../src/lib/api/errors";
 import { OnboardingProgress } from "../../src/components/profile/OnboardingProgress";
 import { AnimatedPressable } from "../../src/components/ui/AnimatedPressable";
 import { Button, Card, Input, Screen, ScreenHeader } from "../../src/components/ui";
@@ -79,35 +79,17 @@ export default function ProfileOnboardingScreen() {
   };
 
   const validate = (): boolean => {
-    if (step === 0) {
-      if (!dob) {
-        Toast.show({ type: "error", text1: "Select date of birth" });
-        return false;
-      }
-      if (!gender) {
-        Toast.show({ type: "error", text1: "Select gender" });
-        return false;
-      }
-      if (!nationality) {
-        Toast.show({ type: "error", text1: "Select nationality" });
-        return false;
-      }
-    }
-    if (step === 1) {
-      if (!identityType) {
-        Toast.show({ type: "error", text1: "Select citizenship type" });
-        return false;
-      }
-      if (!docUri) {
-        Toast.show({ type: "error", text1: "Upload your ID document" });
-        return false;
-      }
-    }
-    if (step === 2 && interests.length < 3) {
-      Toast.show({ type: "error", text1: "Select at least 3 interests" });
+    // Steps are optional — only soft-validate when user advances with partial data
+    if (step === 2 && interests.length > 0 && interests.length < 3) {
+      Toast.show({ type: "error", text1: "Select at least 3 interests (or skip)" });
       return false;
     }
     return true;
+  };
+
+  const skipStep = () => {
+    if (step < 3) setStep((s) => (s + 1) as Step);
+    else void finish(true);
   };
 
   const next = async () => {
@@ -115,35 +97,48 @@ export default function ProfileOnboardingScreen() {
 
     if (step === 1 && docUri && identityType) {
       try {
+        const { uploadDocument } = await import("../../src/lib/api/users");
         const docType = identityType === "INDIAN" ? "AADHAAR_FRONT" : "PASSPORT";
         await uploadDocument(docUri, docName, "image/jpeg", docType);
       } catch {
-        Toast.show({ type: "error", text1: "Document upload failed" });
-        return;
+        Toast.show({ type: "error", text1: "Document upload failed — you can skip" });
       }
     }
 
     if (step < 3) setStep((s) => (s + 1) as Step);
-    else await finish();
+    else await finish(false);
   };
 
-  const finish = async () => {
+  const finish = async (skipped = false) => {
     setSubmitting(true);
     try {
-      const res = await completeProfile({
-        dateOfBirth: dob?.toISOString().slice(0, 10),
-        gender: gender as Gender,
-        nationality,
-        interests,
-        identityType: identityType ?? undefined,
-        aadhaarNumber: identityType === "INDIAN" ? idNumber : undefined,
-        passportNumber: identityType === "FOREIGN" ? idNumber : undefined,
-      });
-      if (res.data) setUser(res.data);
-      if (plan === "PREMIUM") {
-        const up = await upgradeSubscription();
-        if (up.data) setUser(up.data);
+      const payload: Parameters<typeof completeProfile>[0] = {};
+      if (dob) payload.dateOfBirth = dob.toISOString().slice(0, 10);
+      if (gender) payload.gender = gender as Gender;
+      if (nationality) payload.nationality = nationality;
+      if (interests.length) payload.interests = interests;
+      if (identityType) {
+        payload.identityType = identityType;
+        if (identityType === "INDIAN" && idNumber) payload.aadhaarNumber = idNumber;
+        if (identityType === "FOREIGN" && idNumber) payload.passportNumber = idNumber;
       }
+
+      const res = await completeProfile(payload);
+      if (res.data) setUser(res.data);
+
+      if (plan === "PREMIUM" && !skipped) {
+        try {
+          const refreshed = await payForPremiumSubscription();
+          setUser(refreshed);
+          Toast.show({ type: "success", text1: "Welcome to Premium!" });
+        } catch (e) {
+          const msg = getApiErrorMessage(e, "Payment failed");
+          if (!msg.toLowerCase().includes("cancel")) {
+            Toast.show({ type: "error", text1: msg, text2: "You can upgrade later from Subscription" });
+          }
+        }
+      }
+
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(app)/explore");
     } catch {
@@ -214,7 +209,7 @@ export default function ProfileOnboardingScreen() {
         {step === 1 && (
           <Animated.View entering={FadeIn}>
             <Text style={styles.title}>Verify your identity</Text>
-            <Text style={styles.sub}>Required for booking and trip safety</Text>
+            <Text style={styles.sub}>Optional — helps with booking and trip safety</Text>
             <IdentityCard
               emoji="🇮🇳"
               title="Indian Citizen"
@@ -284,7 +279,7 @@ export default function ProfileOnboardingScreen() {
                   {f.included ? "✓" : "🔒"} {f.text}
                 </Text>
               ))}
-              <Button label="Start with Free" variant="ghost" onPress={() => { setPlan("FREE"); void finish(); }} style={{ marginTop: spacing.md }} />
+              <Button label="Start with Free" variant="ghost" onPress={() => { setPlan("FREE"); void finish(false); }} style={{ marginTop: spacing.md }} />
             </Card>
             <Card style={styles.premiumCard}>
               <View style={styles.popular}>
@@ -298,8 +293,8 @@ export default function ProfileOnboardingScreen() {
                 </Text>
               ))}
               <Button
-                label="Go Premium"
-                onPress={() => { setPlan("PREMIUM"); void finish(); }}
+                label={`Go Premium — ₹${PREMIUM_PRICE}/mo`}
+                onPress={() => { setPlan("PREMIUM"); void finish(false); }}
                 loading={submitting}
                 style={{ marginTop: spacing.md }}
               />
@@ -308,8 +303,9 @@ export default function ProfileOnboardingScreen() {
         )}
 
         {step < 3 && (
-          <View style={{ marginTop: spacing.xxl }}>
+          <View style={{ marginTop: spacing.xxl, gap: spacing.sm }}>
             <Button label={step === 2 ? "Continue" : "Next"} onPress={next} loading={submitting} />
+            <Button label="Skip for now" variant="ghost" onPress={skipStep} disabled={submitting} />
           </View>
         )}
       </Screen>

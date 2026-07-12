@@ -34,3 +34,9 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+
+app:
+  payment:
+    payout:
+      # Real payouts disabled until RazorpayX is production-ready. MOCK is refused at startup.
+      provider: ${PAYOUT_PROVIDER:DISABLED}

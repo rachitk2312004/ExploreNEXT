@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/notifications")
+@RequestMapping("/api/v1/social/notifications")
 @RequiredArgsConstructor
 public class NotificationController {
     private final NotificationService notificationService;

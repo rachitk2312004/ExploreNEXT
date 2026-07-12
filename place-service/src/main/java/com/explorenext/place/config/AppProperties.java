@@ -12,6 +12,15 @@ public class AppProperties {
     private JwtProperties jwt = new JwtProperties();
     private CloudinaryProperties cloudinary = new CloudinaryProperties();
     private UploadProperties upload = new UploadProperties();
+    private String internalServiceKey = "explorenext-internal-dev";
+    private AuthServiceProperties authService = new AuthServiceProperties();
+
+    @Getter @Setter
+    public static class AuthServiceProperties {
+        private String baseUrl = "http://localhost:8080";
+        private boolean entitlementCheckEnabled = true;
+        private long entitlementCacheTtlSeconds = 60;
+    }
 
     @Getter @Setter
     public static class JwtProperties { private String secret; }

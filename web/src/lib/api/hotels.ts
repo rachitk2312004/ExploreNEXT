@@ -190,6 +190,11 @@ export interface HotelBooking {
   checkedOutAt?: string;
   holdExpiresAt?: string;
   createdAt?: string;
+  checkout?: import("@/lib/checkout").PaymentCheckoutDetails;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface PropertyReview {
@@ -358,6 +363,7 @@ export async function createHotelBooking(payload: {
   guestName?: string;
   guestEmail?: string;
   notes?: string;
+  idempotencyKey?: string;
 }) {
   const { data } = await bookingApi.post<ApiResponse<HotelBooking>>("/api/v1/hotel-bookings", payload);
   return data;
@@ -657,29 +663,11 @@ export type NotificationType =
   | "HOTEL_REJECTED"
   | string;
 
-export interface AppNotification {
-  id: string;
-  notificationType: NotificationType;
-  title: string;
-  body: string;
-  referenceId?: string;
-  read: boolean;
-  createdAt?: string;
-}
-
-export async function listNotifications(page = 0, size = 20) {
-  const { data } = await bookingApi.get<ApiResponse<HotelPage<AppNotification>>>("/api/v1/notifications", {
-    params: { page, size },
-  });
-  return data;
-}
-
-export async function notificationsUnreadCount() {
-  const { data } = await bookingApi.get<ApiResponse<{ count: number }>>("/api/v1/notifications/unread-count");
-  return data;
-}
-
-export async function markNotificationRead(id: string) {
-  const { data } = await bookingApi.post<ApiResponse<null>>(`/api/v1/notifications/${id}/read`, {});
-  return data;
-}
+/** @deprecated Prefer `@/lib/api/notifications` — kept for import compatibility. */
+export type { AppNotification } from "@/lib/api/notifications";
+export {
+  listNotifications,
+  notificationsUnreadCount,
+  markNotificationRead,
+  markAllNotificationsRead,
+} from "@/lib/api/notifications";

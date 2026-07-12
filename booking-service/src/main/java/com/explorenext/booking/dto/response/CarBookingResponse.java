@@ -1,13 +1,14 @@
 package com.explorenext.booking.dto.response;
 
 import com.explorenext.booking.enums.CarBookingStatus;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
 import com.explorenext.booking.transport.rental.RentalType;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-@Data @Builder @NoArgsConstructor @AllArgsConstructor
+@Data @Builder(toBuilder = true) @NoArgsConstructor @AllArgsConstructor
 public class CarBookingResponse {
     private UUID id, carId, operatorId;
     private String operatorName, carName;
@@ -24,4 +25,9 @@ public class CarBookingResponse {
     private Integer odometerPickup, odometerReturn;
     private String fuelLevelPickup, fuelLevelReturn;
     private Instant confirmedAt, pickedUpAt, returnedAt, cancelledAt, createdAt;
+    private PaymentCheckoutDetails checkout;
+    private UUID refundId;
+    private String refundStatus;
+    private BigDecimal refundAmount;
+    private String refundPolicyNote;
 }

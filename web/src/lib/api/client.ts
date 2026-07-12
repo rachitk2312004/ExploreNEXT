@@ -41,6 +41,18 @@ export function getAccessToken() {
   return null;
 }
 
+export function getRefreshToken() {
+  if (refreshToken) return refreshToken;
+  if (typeof window !== "undefined") {
+    const stored = localStorage.getItem("refreshToken");
+    if (stored) {
+      refreshToken = stored;
+      return stored;
+    }
+  }
+  return null;
+}
+
 export function setOnUnauthorized(cb: () => void) {
   onUnauthorized = cb;
 }
@@ -53,6 +65,8 @@ const PUBLIC_AUTH_PATHS = [
   "/api/v1/auth/forgot-password",
   "/api/v1/auth/reset-password",
   "/api/v1/auth/refresh",
+  "/api/v1/auth/logout",
+  "/api/v1/auth/oauth/exchange",
 ];
 
 function isPublicAuthRequest(url?: string) {
@@ -101,6 +115,10 @@ apiClient.interceptors.response.use(
       });
       const tokens = data.data;
       setTokens(tokens.accessToken, tokens.refreshToken);
+      if (tokens.user) {
+        const { useAuthStore } = await import("@/store/auth-store");
+        useAuthStore.getState().setUser(tokens.user);
+      }
       queue.forEach((cb) => cb(tokens.accessToken));
       queue = [];
       original.headers.Authorization = `Bearer ${tokens.accessToken}`;

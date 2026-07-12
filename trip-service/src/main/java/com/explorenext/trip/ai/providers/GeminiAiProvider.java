@@ -3,14 +3,17 @@ package com.explorenext.trip.ai.providers;
 import com.explorenext.trip.ai.enums.AiProviderType;
 import com.explorenext.trip.ai.spi.AiCompletionRequest;
 import com.explorenext.trip.ai.spi.AiProvider;
-import lombok.RequiredArgsConstructor;
+import com.explorenext.trip.exception.TripException;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+/**
+ * Placeholder until a real Gemini HTTP client is wired. Non-production only — never fabricates answers.
+ */
 @Component
-@RequiredArgsConstructor
+@Profile("!prod")
 public class GeminiAiProvider implements AiProvider {
-    private final MockAiProvider mockAiProvider;
-
     @Override
     public AiProviderType providerType() {
         return AiProviderType.GEMINI;
@@ -18,6 +21,9 @@ public class GeminiAiProvider implements AiProvider {
 
     @Override
     public String complete(AiCompletionRequest request) {
-        return "[Gemini stub] " + mockAiProvider.complete(request);
+        throw new TripException(
+                "Gemini AI provider is not configured. Use AI_PROVIDER=OPENAI or MOCK in non-prod.",
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "AI_UNAVAILABLE");
     }
 }

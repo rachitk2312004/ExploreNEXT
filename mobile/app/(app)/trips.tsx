@@ -11,6 +11,8 @@ import { Button, EmptyState } from "../../src/components/ui";
 import { AnimatedPressable } from "../../src/components/ui/AnimatedPressable";
 import { useAuth } from "../../src/store/auth";
 import { listTripHistory, listTrips, type TripSummary } from "../../src/lib/api/trips";
+import { isPremiumUser } from "../../src/lib/premium";
+import { FREE_SAVED_TRIPS_LIMIT } from "../../src/constants/subscription";
 import { colors, spacing, typography } from "../../src/theme";
 
 type Tab = "upcoming" | "past" | "drafts";
@@ -18,6 +20,7 @@ type Tab = "upcoming" | "past" | "drafts";
 export default function TripsHomeScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuth((s) => s.user);
+  const premium = isPremiumUser(user);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [upcoming, setUpcoming] = useState<TripSummary[]>([]);
   const [past, setPast] = useState<TripSummary[]>([]);
@@ -45,13 +48,22 @@ export default function TripsHomeScreen() {
 
   const data = tab === "upcoming" ? upcoming : tab === "past" ? past : drafts;
   const hasAny = upcoming.length + past.length + drafts.length > 0;
+  const tripCount = upcoming.length + drafts.length + past.length;
+
+  const openCreate = () => {
+    if (!premium && tripCount >= FREE_SAVED_TRIPS_LIMIT) {
+      router.push("/subscription" as never);
+      return;
+    }
+    router.push("/trips/create?mode=manual" as never);
+  };
 
   if (!user) {
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <EmptyState
           title="Sign in to plan trips"
-          subtitle="AI-powered itineraries in minutes"
+          subtitle="Smart itineraries in minutes"
           icon="map-outline"
           actionLabel="Sign in"
           onAction={() => router.push("/(auth)/login")}
@@ -64,18 +76,23 @@ export default function TripsHomeScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.title}>My Trips</Text>
-        <AnimatedPressable onPress={() => router.push("/trips/create" as never)} scaleTo={0.92}>
+        <AnimatedPressable onPress={openCreate} scaleTo={0.92}>
           <Ionicons name="add-circle" size={36} color={colors.accent} />
         </AnimatedPressable>
       </View>
+      {!premium ? (
+        <Text style={styles.limitHint}>
+          Free plan: {Math.min(tripCount, FREE_SAVED_TRIPS_LIMIT)}/{FREE_SAVED_TRIPS_LIMIT} trips
+        </Text>
+      ) : null}
 
       {!hasAny && !loading ? (
         <ScrollView contentContainerStyle={styles.emptyWrap}>
           <CompassLogo size={72} color={colors.accent} />
           <Text style={styles.emptyTitle}>Plan your first adventure</Text>
-          <Text style={styles.emptySub}>AI-powered itineraries in minutes</Text>
+          <Text style={styles.emptySub}>Manual trips on Free · AI Planner on Premium</Text>
           <View style={{ width: "100%", marginTop: spacing.xxl }}>
-            <Button label="Plan a Trip +" onPress={() => router.push("/trips/create" as never)} />
+            <Button label="Create a Trip +" onPress={openCreate} />
           </View>
         </ScrollView>
       ) : (
@@ -110,6 +127,12 @@ export default function TripsHomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  limitHint: {
+    ...typography.bodyS,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",

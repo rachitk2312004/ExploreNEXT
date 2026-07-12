@@ -8,16 +8,24 @@ import com.explorenext.booking.finance.dto.request.PromotionUpsertRequest;
 import com.explorenext.booking.finance.dto.request.SettlementHoldRequest;
 import com.explorenext.booking.finance.dto.response.CouponResponse;
 import com.explorenext.booking.finance.dto.response.FinanceDashboardResponse;
+import com.explorenext.booking.finance.dto.response.PaymentResponse;
 import com.explorenext.booking.finance.dto.response.PayoutResponse;
 import com.explorenext.booking.finance.dto.response.PromotionResponse;
 import com.explorenext.booking.finance.dto.response.SettlementResponse;
+import com.explorenext.booking.finance.dto.response.WebhookEventResponse;
+import com.explorenext.booking.finance.entity.FinanceWebhookEvent;
+import com.explorenext.booking.finance.enums.FinancePaymentStatus;
 import com.explorenext.booking.finance.enums.PayoutRequestStatus;
 import com.explorenext.booking.finance.enums.ReportingPeriod;
 import com.explorenext.booking.finance.enums.SettlementStatus;
+import com.explorenext.booking.finance.payment.PaymentService;
 import com.explorenext.booking.finance.payout.PayoutService;
+import com.explorenext.booking.finance.reconciliation.PaymentReconciliationService;
 import com.explorenext.booking.finance.promotion.PromotionService;
 import com.explorenext.booking.finance.reporting.FinanceReportingService;
+import com.explorenext.booking.finance.repository.FinanceWebhookEventRepository;
 import com.explorenext.booking.finance.settlement.SettlementService;
+import org.springframework.data.domain.PageRequest;
 import com.explorenext.booking.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,12 +48,69 @@ public class AdminFinanceController {
     private final PayoutService payoutService;
     private final FinanceCouponService couponService;
     private final PromotionService promotionService;
+    private final PaymentService paymentService;
+    private final FinanceWebhookEventRepository webhookEventRepository;
+    private final PaymentReconciliationService reconciliationService;
 
     @GetMapping("/dashboard")
     @Operation(summary = "Admin finance dashboard")
     public ResponseEntity<ApiResponse<FinanceDashboardResponse>> dashboard(
             @RequestParam(defaultValue = "MONTHLY") ReportingPeriod period) {
         return ResponseEntity.ok(ApiResponse.success("Finance dashboard", reportingService.adminDashboard(period)));
+    }
+
+    @PostMapping("/reconciliation/run")
+    @Operation(summary = "Run payment reconciliation against the active provider")
+    public ResponseEntity<ApiResponse<PaymentReconciliationService.ReconciliationReport>> runReconciliation() {
+        return ResponseEntity.ok(ApiResponse.success("Reconciliation complete",
+                reconciliationService.reconcileRecent()));
+    }
+
+    @GetMapping("/payments")
+    @Operation(summary = "List payments (optionally filter by status: CAPTURED, FAILED, PENDING, …)")
+    public ResponseEntity<ApiResponse<PageResponse<PaymentResponse>>> payments(
+            @RequestParam(required = false) FinancePaymentStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Payments", paymentService.adminList(status, page, size)));
+    }
+
+    @PostMapping("/payments/{id}/retry-refund")
+    @Operation(summary = "Retry a refund against the payment provider")
+    public ResponseEntity<ApiResponse<PaymentResponse>> retryRefund(
+            @PathVariable UUID id,
+            @RequestParam java.math.BigDecimal amount,
+            @RequestParam(required = false) String reason) {
+        return ResponseEntity.ok(ApiResponse.success("Refund retried",
+                paymentService.adminRetryRefund(id, amount, reason != null ? reason : "Admin retry")));
+    }
+
+    @GetMapping("/webhooks")
+    @Operation(summary = "List payment webhook events")
+    public ResponseEntity<ApiResponse<PageResponse<WebhookEventResponse>>> webhooks(
+            @RequestParam(required = false) Boolean processed,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var pageable = PageRequest.of(page, Math.min(size, 100));
+        var result = processed == null
+                ? webhookEventRepository.findByDeletedFalseOrderByCreatedAtDesc(pageable)
+                : webhookEventRepository.findByProcessedAndDeletedFalseOrderByCreatedAtDesc(processed, pageable);
+        return ResponseEntity.ok(ApiResponse.success("Webhook events", PageResponse.from(result.map(this::toWebhookResponse))));
+    }
+
+    private WebhookEventResponse toWebhookResponse(FinanceWebhookEvent e) {
+        return WebhookEventResponse.builder()
+                .id(e.getId())
+                .provider(e.getProvider())
+                .eventId(e.getEventId())
+                .eventType(e.getEventType())
+                .verified(e.isVerified())
+                .processed(e.isProcessed())
+                .processedAt(e.getProcessedAt())
+                .retryCount(e.getRetryCount())
+                .errorMessage(e.getErrorMessage())
+                .createdAt(e.getCreatedAt())
+                .build();
     }
 
     @GetMapping("/settlements")

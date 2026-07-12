@@ -212,8 +212,3 @@ export async function reportContent(payload: { entityType: string; entityId: str
   const { data } = await socialApi.post("/api/v1/reports", payload);
   return data;
 }
-
-export async function getNotifications() {
-  const { data } = await socialApi.get<ApiResponse<{ content: unknown[] }>>("/api/v1/notifications");
-  return data;
-}

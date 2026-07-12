@@ -113,6 +113,7 @@ export interface AvailabilityCheck {
 export interface PartnerBookingRow {
   id: string;
   guestName: string;
+  guestEmail?: string | null;
   guestInitials: string;
   checkIn: string;
   checkOut: string;
@@ -164,7 +165,7 @@ export async function reserveBooking(payload: {
 
 export async function confirmBooking(id: string, transactionRef?: string) {
   const { data } = await bookingClient.post(`/api/v1/bookings/${id}/confirm`, {
-    paymentMethod: "MOCK",
+    paymentMethod: "RAZORPAY",
     transactionRef: transactionRef ?? `PAY-${Date.now()}`,
   });
   return data.data as BookingDetail;
@@ -243,6 +244,7 @@ export async function listPartnerBookings(): Promise<PartnerBookingRow[]> {
     checkIn: string;
     checkOut: string;
     guestName?: string;
+    guestEmail?: string;
     notes?: string;
     items?: { inventoryName?: string }[];
   }[];
@@ -251,6 +253,7 @@ export async function listPartnerBookings(): Promise<PartnerBookingRow[]> {
     return {
       id: b.id,
       guestName: name,
+      guestEmail: b.guestEmail ?? null,
       guestInitials: name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
       checkIn: b.checkIn?.slice(0, 10) ?? "",
       checkOut: b.checkOut?.slice(0, 10) ?? "",
@@ -262,6 +265,35 @@ export async function listPartnerBookings(): Promise<PartnerBookingRow[]> {
       specialRequests: b.notes,
     };
   });
+}
+
+export async function updatePartnerBookingStatus(id: string, status: string, reason?: string) {
+  const { data } = await bookingClient.patch(`/api/v1/partner/bookings/${id}/status`, { status, reason });
+  return data.data as {
+    id: string;
+    status: string;
+    guestName?: string;
+    guestEmail?: string;
+  };
+}
+
+export async function getPartnerCalendar(from: string, to: string) {
+  const { data } = await bookingClient.get("/api/v1/partner/calendar", { params: { from, to } });
+  const payload = data as {
+    data?: {
+      id: string;
+      vertical: string;
+      title: string;
+      status: string;
+      allDay?: boolean;
+      startDate?: string;
+      endDate?: string;
+      startAt?: string;
+      endAt?: string;
+      href?: string;
+    }[];
+  };
+  return payload.data ?? [];
 }
 
 export async function listPendingPartners(page = 0) {

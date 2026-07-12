@@ -39,6 +39,18 @@ public class FinancePayoutRequest extends BaseEntity {
     @Column(name = "bank_reference", length = 128)
     private String bankReference;
 
+    /** Rail id that executed (or attempted) this payout, e.g. MOCK_BANK / RAZORPAYX. */
+    @Column(length = 32)
+    private String provider;
+
+    /** Provider-assigned transfer id; unique per provider when present. */
+    @Column(name = "provider_payout_id", length = 128)
+    private String providerPayoutId;
+
+    /** Server-owned idempotency key (typically {@code payout-{uuid}}). */
+    @Column(name = "idempotency_key", length = 64)
+    private String idempotencyKey;
+
     @Column(name = "approved_by")
     private UUID approvedBy;
 

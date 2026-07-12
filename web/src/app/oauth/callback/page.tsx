@@ -1,58 +1,55 @@
 "use client";
 
-import { useEffect, Suspense } from "react";
+import { useEffect, Suspense, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { toast } from "sonner";
 import { getDefaultHomePath } from "@/lib/auth-routing";
+import { exchangeOAuthCode } from "@/lib/api/auth";
 
 function OAuthCallbackInner() {
   const params = useSearchParams();
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
+  const started = useRef(false);
 
   useEffect(() => {
-    const access = params.get("access_token");
-    const refresh = params.get("refresh_token");
-    const profileCompleted = params.get("profile_completed") === "true";
+    if (started.current) return;
+    started.current = true;
+
     const error = params.get("error");
+    const code = params.get("code");
+
+    // Drop sensitive query params from the address bar as soon as we read them.
+    if (typeof window !== "undefined") {
+      window.history.replaceState({}, "", "/oauth/callback");
+    }
 
     if (error) {
       toast.error(decodeURIComponent(error));
       router.replace("/login");
       return;
     }
-    if (!access || !refresh) {
+    if (!code) {
       toast.error("OAuth login failed");
       router.replace("/login");
       return;
     }
-    document.cookie = `accessToken=${access}; path=/; max-age=900`;
-    setSession(access, refresh, {
-      id: "",
-      fullName: "",
-      email: "",
-      emailVerified: true,
-      profileCompleted,
-      authProvider: "GOOGLE",
-      requiresPhoneNumber: !profileCompleted,
-      roles: ["USER"],
-      subscriptionType: "FREE",
-      subscriptionActive: true,
-    });
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/users/me`, {
-      headers: { Authorization: `Bearer ${access}` },
-    })
-      .then((r) => r.json())
+
+    exchangeOAuthCode(code)
       .then((res) => {
-        if (res.data) {
-          setSession(access, refresh, res.data);
-          router.replace(getDefaultHomePath(res.data));
-          return;
+        const data = res.data;
+        if (!data?.accessToken || !data?.refreshToken) {
+          throw new Error("Missing tokens");
         }
-        router.replace(profileCompleted ? "/dashboard" : "/profile/complete");
+        document.cookie = `accessToken=${data.accessToken}; path=/; max-age=900; SameSite=Lax`;
+        setSession(data.accessToken, data.refreshToken, data.user);
+        router.replace(getDefaultHomePath(data.user));
       })
-      .catch(() => router.replace("/login"));
+      .catch(() => {
+        toast.error("OAuth login failed");
+        router.replace("/login");
+      });
   }, [params, router, setSession]);
 
   return (

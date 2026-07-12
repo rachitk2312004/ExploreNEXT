@@ -44,4 +44,8 @@ public class RefreshToken extends BaseEntity {
     private String deviceInfo;
 
     private String ipAddress;
+
+    /** Access-session id embedded in JWTs; used to revoke access tokens on logout. */
+    @Column(name = "session_id", length = 64)
+    private String sessionId;
 }

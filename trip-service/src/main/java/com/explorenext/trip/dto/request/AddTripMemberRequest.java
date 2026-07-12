@@ -9,6 +9,8 @@ import java.util.UUID;
 @Data
 public class AddTripMemberRequest {
     private UUID savedMemberId;
+    /** Optional ExploreNEXT user id for this companion (used for trip reminders). */
+    private UUID linkedUserId;
     @NotBlank
     private String fullName;
     private IdProofType idProofType;

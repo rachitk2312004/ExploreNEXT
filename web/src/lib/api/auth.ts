@@ -1,5 +1,5 @@
 import type { ApiResponse, AuthTokens, RegistrationRole, User } from "@/lib/types";
-import { API_URL, apiClient } from "./client";
+import { API_URL, apiClient, getAccessToken } from "./client";
 
 export async function register(payload: {
   fullName: string;
@@ -57,12 +57,12 @@ export async function resetPassword(token: string, newPassword: string) {
   return data;
 }
 
-export async function logout(refreshToken?: string) {
-  const { data } = await apiClient.post<ApiResponse<void>>(
-    "/api/v1/auth/logout",
-    {},
-    { headers: refreshToken ? { "X-Refresh-Token": refreshToken } : {} }
-  );
+export async function logout(refreshToken?: string, accessTokenOverride?: string) {
+  const headers: Record<string, string> = {};
+  if (refreshToken) headers["X-Refresh-Token"] = refreshToken;
+  const access = accessTokenOverride ?? getAccessToken();
+  if (access) headers.Authorization = `Bearer ${access}`;
+  const { data } = await apiClient.post<ApiResponse<void>>("/api/v1/auth/logout", {}, { headers });
   return data;
 }
 
@@ -73,4 +73,12 @@ export async function logoutAll() {
 
 export function getGoogleOAuthUrl() {
   return `${API_URL}/oauth2/authorization/google`;
+}
+
+/** Exchange a one-time OAuth authorization code (never put JWTs in the redirect URL). */
+export async function exchangeOAuthCode(code: string) {
+  const { data } = await apiClient.post<ApiResponse<AuthTokens>>("/api/v1/auth/oauth/exchange", {
+    code,
+  });
+  return data;
 }

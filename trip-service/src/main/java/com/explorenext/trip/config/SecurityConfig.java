@@ -1,6 +1,7 @@
 package com.explorenext.trip.config;
 
 import com.explorenext.trip.security.JwtAuthenticationFilter;
+import com.explorenext.trip.security.PremiumEntitlementFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +28,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtFilter;
+    private final PremiumEntitlementFilter premiumEntitlementFilter;
 
     @Value("${app.cors.allowed-origins:}")
     private String allowedOrigins;
@@ -54,12 +56,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/trips/*/emergency").hasRole("SUBSCRIBED_USER")
                         .requestMatchers("/api/v1/admin/ai/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/partner/ai/**").hasRole("PARTNER")
-                        .requestMatchers("/api/v1/planner/**").authenticated()
+                        .requestMatchers("/api/v1/planner/**").hasRole("SUBSCRIBED_USER")
                         .anyRequest().authenticated())
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'"))
                         .frameOptions(f -> f.deny()))
-                .addFilterBefore(jwtFilter, AuthorizationFilter.class);
+                .addFilterBefore(jwtFilter, AuthorizationFilter.class)
+                .addFilterAfter(premiumEntitlementFilter, JwtAuthenticationFilter.class);
         return http.build();
     }
 

@@ -14,7 +14,14 @@ import {
   type HotelSearchParams,
   type HotelSummary,
 } from "@/lib/api/hotels";
-import { MapPin, RotateCcw, Search, Star } from "lucide-react";
+import { useAuthStore } from "@/store/auth-store";
+import { isPremiumUser } from "@/lib/premium";
+import { PremiumUpgradeModal } from "@/components/subscription/premium-upgrade-modal";
+import {
+  stripAdvancedHotelFilters,
+  usesAdvancedHotelFilters,
+} from "@/lib/hotel-filters";
+import { MapPin, RotateCcw, Search, Star, Lock } from "lucide-react";
 
 const SORTS = [
   { value: "POPULARITY", label: "Most popular" },
@@ -70,6 +77,10 @@ function toQuery(form: FormState, page: number): HotelSearchParams {
 }
 
 export default function HotelSearchPage() {
+  const user = useAuthStore((s) => s.user);
+  const premium = isPremiumUser(user);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [query, setQuery] = useState<HotelSearchParams>(toQuery(DEFAULT_FORM, 0));
   const [page, setPage] = useState(0);
@@ -80,7 +91,10 @@ export default function HotelSearchPage() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const saved = { ...DEFAULT_FORM, ...(JSON.parse(raw) as Partial<FormState>) };
+        let saved = { ...DEFAULT_FORM, ...(JSON.parse(raw) as Partial<FormState>) };
+        if (!premium && usesAdvancedHotelFilters(saved)) {
+          saved = stripAdvancedHotelFilters(saved);
+        }
         setForm(saved);
         setQuery(toQuery(saved, 0));
       }
@@ -88,7 +102,7 @@ export default function HotelSearchPage() {
       /* ignore corrupt storage */
     }
     setRestored(true);
-  }, []);
+  }, [premium]);
 
   const { data: amenitiesRes } = useQuery({
     queryKey: ["hotel-amenities"],
@@ -114,19 +128,37 @@ export default function HotelSearchPage() {
     }
   };
 
+  const requirePremiumForAdvanced = (): boolean => {
+    if (premium) return false;
+    setUpgradeOpen(true);
+    return true;
+  };
+
   const runSearch = (next: FormState = form) => {
+    if (!premium && usesAdvancedHotelFilters(next)) {
+      setUpgradeOpen(true);
+      return;
+    }
     setPage(0);
     setQuery(toQuery(next, 0));
     persist(next);
   };
 
   const changeSort = (sort: string) => {
+    if (!premium && sort !== "POPULARITY") {
+      setUpgradeOpen(true);
+      return;
+    }
     const next = { ...form, sort };
     setForm(next);
-    runSearch(next); // instant sorting
+    runSearch(next);
   };
 
   const toggleAmenity = (key: string) => {
+    if (!premium) {
+      setUpgradeOpen(true);
+      return;
+    }
     const next = {
       ...form,
       amenities: form.amenities.includes(key)
@@ -134,7 +166,7 @@ export default function HotelSearchPage() {
         : [...form.amenities, key],
     };
     setForm(next);
-    runSearch(next); // instant filter
+    runSearch(next);
   };
 
   const reset = () => {
@@ -178,19 +210,60 @@ export default function HotelSearchPage() {
             <Input type="number" min={1} value={form.guests} onChange={(e) => setForm({ ...form, guests: e.target.value })} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-text-secondary">Min price</label>
-            <Input type="number" value={form.minPrice} onChange={(e) => setForm({ ...form, minPrice: e.target.value })} />
+            <label className="mb-1 flex items-center gap-1 text-xs text-text-secondary">
+              Min price
+              {!premium && <Lock className="h-3 w-3 text-accent" aria-hidden />}
+            </label>
+            <Input
+              type="number"
+              value={form.minPrice}
+              disabled={!premium}
+              onFocus={() => !premium && requirePremiumForAdvanced()}
+              onChange={(e) => {
+                if (!premium) {
+                  requirePremiumForAdvanced();
+                  return;
+                }
+                setForm({ ...form, minPrice: e.target.value });
+              }}
+            />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-text-secondary">Max price</label>
-            <Input type="number" value={form.maxPrice} onChange={(e) => setForm({ ...form, maxPrice: e.target.value })} />
+            <label className="mb-1 flex items-center gap-1 text-xs text-text-secondary">
+              Max price
+              {!premium && <Lock className="h-3 w-3 text-accent" aria-hidden />}
+            </label>
+            <Input
+              type="number"
+              value={form.maxPrice}
+              disabled={!premium}
+              onFocus={() => !premium && requirePremiumForAdvanced()}
+              onChange={(e) => {
+                if (!premium) {
+                  requirePremiumForAdvanced();
+                  return;
+                }
+                setForm({ ...form, maxPrice: e.target.value });
+              }}
+            />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-text-secondary">Min stars</label>
+            <label className="mb-1 flex items-center gap-1 text-xs text-text-secondary">
+              Min stars
+              {!premium && <Lock className="h-3 w-3 text-accent" aria-hidden />}
+            </label>
             <select
-              className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-text-primary"
+              className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
               value={form.minStar}
-              onChange={(e) => setForm({ ...form, minStar: e.target.value })}
+              disabled={!premium}
+              onFocus={() => !premium && requirePremiumForAdvanced()}
+              onChange={(e) => {
+                if (!premium) {
+                  requirePremiumForAdvanced();
+                  return;
+                }
+                setForm({ ...form, minStar: e.target.value });
+              }}
             >
               <option value="">Any</option>
               {[1, 2, 3, 4, 5].map((n) => (
@@ -204,7 +277,10 @@ export default function HotelSearchPage() {
 
         {amenityCatalog.length > 0 && (
           <div className="mt-4">
-            <p className="mb-2 text-xs text-text-secondary">Amenities</p>
+            <p className="mb-2 flex items-center gap-1 text-xs text-text-secondary">
+              Amenities
+              {!premium && <Lock className="h-3 w-3 text-accent" aria-hidden />}
+            </p>
             <div className="flex flex-wrap gap-2">
               {amenityCatalog.map((a) => {
                 const active = form.amenities.includes(a.key);
@@ -227,17 +303,21 @@ export default function HotelSearchPage() {
         )}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <select
-            className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-text-primary"
-            value={form.sort}
-            onChange={(e) => changeSort(e.target.value)}
-          >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-text-primary"
+              value={form.sort}
+              onChange={(e) => changeSort(e.target.value)}
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value} disabled={!premium && s.value !== "POPULARITY"}>
+                  {s.label}
+                  {!premium && s.value !== "POPULARITY" ? " (Premium)" : ""}
+                </option>
+              ))}
+            </select>
+            {!premium && <Lock className="h-4 w-4 text-accent" aria-label="Premium sorting" />}
+          </div>
           <div className="flex gap-2">
             {hasFilters && (
               <Button variant="ghost" onClick={reset}>
@@ -250,6 +330,13 @@ export default function HotelSearchPage() {
           </div>
         </div>
       </div>
+
+      <PremiumUpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        title="Unlock advanced hotel search"
+        description="Premium unlocks price and star filters, amenity tags, and advanced sorting to find the perfect stay faster."
+      />
 
       <div className="mt-8">
         {loading ? (

@@ -34,3 +34,9 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+
+app:
+  ai:
+    provider: ${AI_PROVIDER:OPENAI}
+  emergency:
+    provider: ${EMERGENCY_PROVIDER:GOOGLE_PLACES}

@@ -141,7 +141,14 @@ function BookingCard({
             {new Date(b.pickupAt).toLocaleString()} → {new Date(b.returnAt).toLocaleString()}
           </p>
           <p className="mt-1 text-xs text-text-muted">
-            {b.guestName && `${b.guestName} · `}{b.guestPhone && `${b.guestPhone} · `}{formatInr(b.totalAmount)}
+            {b.guestName && `${b.guestName} · `}
+            {b.guestPhone ? (
+              <a href={`tel:${b.guestPhone}`} className="text-accent underline-offset-2 hover:underline">
+                {b.guestPhone}
+              </a>
+            ) : null}
+            {b.guestPhone ? " · " : null}
+            {formatInr(b.totalAmount)}
           </p>
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[b.status]}`}>

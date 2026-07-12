@@ -1,11 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { AnimatedPressable } from "../../../src/components/ui/AnimatedPressable";
 import { Button, Input } from "../../../src/components/ui";
@@ -19,6 +18,7 @@ import {
 } from "../../../src/constants/partner";
 import {
   createInventory,
+  getPartnerCalendar,
   getPartnerProfile,
   listPartnerInventories,
   updateInventory,
@@ -37,6 +37,7 @@ export default function InventoryManagementScreen() {
   const [partnerType, setPartnerType] = useState<string>("HOTEL_OWNER");
   const [city, setCity] = useState("Manali");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [roomType, setRoomType] = useState<string>("Double");
   const [name, setName] = useState("");
   const [price, setPrice] = useState("1800");
@@ -44,6 +45,9 @@ export default function InventoryManagementScreen() {
   const [capacity, setCapacity] = useState("2");
   const [amenities, setAmenities] = useState<string[]>(["WiFi", "AC"]);
   const [vehicleStatuses, setVehicleStatuses] = useState<Record<string, string>>({});
+  const [schedule, setSchedule] = useState<{ id: string; title: string; status: string }[]>([]);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
 
   const isStay = isStayPartner(partnerType);
   const isVehicle = isVehiclePartner(partnerType);
@@ -56,6 +60,22 @@ export default function InventoryManagementScreen() {
       setItems(list);
     } catch {
       setItems([]);
+    }
+
+    const now = new Date();
+    const from = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const to = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
+    setScheduleLoading(true);
+    setScheduleError(null);
+    try {
+      const events = await getPartnerCalendar(from, to);
+      setSchedule(events.slice(0, 20).map((e) => ({ id: e.id, title: e.title, status: e.status })));
+    } catch {
+      setSchedule([]);
+      setScheduleError("Could not load schedule");
+    } finally {
+      setScheduleLoading(false);
     }
   }, []);
 
@@ -76,8 +96,31 @@ export default function InventoryManagementScreen() {
   };
 
   const openAdd = () => {
+    setEditingId(null);
     setName("");
     setPrice("1800");
+    setBeds("2");
+    setCapacity("2");
+    setAmenities(["WiFi", "AC"]);
+    setRoomType("Double");
+    setSheetOpen(true);
+    sheetRef.current?.expand();
+  };
+
+  const openEdit = (item: InventoryCard) => {
+    setEditingId(item.id);
+    setName(item.name);
+    setPrice(String(item.basePrice ?? ""));
+    setCapacity(String(item.capacity ?? 2));
+    setBeds("2");
+    setAmenities(
+      item.amenities
+        ? String(item.amenities)
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean)
+        : ["WiFi", "AC"]
+    );
     setSheetOpen(true);
     sheetRef.current?.expand();
   };
@@ -88,27 +131,38 @@ export default function InventoryManagementScreen() {
       return;
     }
     try {
-      await createInventory({
-        name: name.trim(),
-        city,
-        basePrice: Number(price) || 0,
-        capacity: Number(capacity) || 2,
-        inventoryType: inventoryTypeForPartner(partnerType as PartnerType),
-        currency: "INR",
-        amenities: amenities.join(","),
-        description: `${roomType} · ${beds} beds`,
-        status: "ACTIVE",
-      });
+      if (editingId) {
+        await updateInventory(editingId, {
+          name: name.trim(),
+          city,
+          basePrice: Number(price) || 0,
+          capacity: Number(capacity) || 2,
+          amenities: amenities.join(","),
+          description: `${roomType} · ${beds} beds`,
+        });
+        Toast.show({ type: "success", text1: "Listing updated" });
+      } else {
+        await createInventory({
+          name: name.trim(),
+          city,
+          basePrice: Number(price) || 0,
+          capacity: Number(capacity) || 2,
+          inventoryType: inventoryTypeForPartner(partnerType as PartnerType),
+          currency: "INR",
+          amenities: amenities.join(","),
+          description: `${roomType} · ${beds} beds`,
+          status: "ACTIVE",
+        });
+        Toast.show({ type: "success", text1: "Inventory added" });
+      }
       sheetRef.current?.close();
       setSheetOpen(false);
+      setEditingId(null);
       void load();
-      Toast.show({ type: "success", text1: "Inventory added" });
     } catch {
-      Toast.show({ type: "error", text1: "Could not create listing" });
+      Toast.show({ type: "error", text1: editingId ? "Could not update listing" : "Could not create listing" });
     }
   };
-
-  const calendarDays = useMemo(() => Array.from({ length: 28 }, (_, i) => i + 1), []);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -144,14 +198,14 @@ export default function InventoryManagementScreen() {
                     {item.status === "ACTIVE" ? "● Available" : "○ Unavailable"}
                   </Text>
                 </Pressable>
-                <Button label="Edit" variant="ghost" fullWidth={false} onPress={() => {}} style={{ marginTop: spacing.xs, alignSelf: "flex-start" }} />
+                <Button label="Edit" variant="ghost" fullWidth={false} onPress={() => openEdit(item)} style={{ marginTop: spacing.xs, alignSelf: "flex-start" }} />
               </View>
             </View>
           ) : (
             <View style={[styles.vehicleCard, { width: "48%" }]}>
               <Image source={{ uri: item.thumbnailUrl ?? PLACEHOLDER }} style={styles.vehicleImg} contentFit="cover" />
               <Text style={typography.headingS}>{item.name}</Text>
-              <Text style={[typography.monoS, { color: colors.textMuted }]}>MH-12-AB-1234</Text>
+              <Text style={[typography.monoS, { color: colors.textMuted }]}>{item.name}</Text>
               <View style={[styles.pill, { backgroundColor: (vehicleStatuses[item.id] === "ON_TRIP" ? colors.warning : colors.success) + "33" }]}>
                 <Text style={typography.labelS}>{vehicleStatuses[item.id] ?? "AVAILABLE"}</Text>
               </View>
@@ -161,22 +215,33 @@ export default function InventoryManagementScreen() {
         }
       />
 
-      {isStay ? (
-        <View style={styles.calendar}>
-          <Text style={typography.headingS}>Availability</Text>
-          <View style={styles.calGrid}>
-            {calendarDays.map((d) => (
-              <Pressable key={d} style={[styles.calDay, d % 7 === 0 && styles.calBooked]}>
-                <Text style={typography.labelS}>{d}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : null}
+      <View style={styles.calendar}>
+        <Text style={typography.headingS}>This month&apos;s schedule</Text>
+        {scheduleLoading ? (
+          <Text style={[typography.bodyS, { color: colors.textSecondary, marginTop: spacing.sm }]}>Loading…</Text>
+        ) : scheduleError ? (
+          <Pressable onPress={() => void load()} style={{ marginTop: spacing.sm }}>
+            <Text style={{ color: colors.danger }}>{scheduleError} — tap to retry</Text>
+          </Pressable>
+        ) : schedule.length === 0 ? (
+          <Text style={[typography.bodyS, { color: colors.textSecondary, marginTop: spacing.sm }]}>
+            No bookings or trips this month.
+          </Text>
+        ) : (
+          schedule.map((e) => (
+            <View key={e.id} style={styles.scheduleRow}>
+              <Text style={typography.labelM}>{e.title}</Text>
+              <Text style={[typography.bodyS, { color: colors.textSecondary }]}>{e.status}</Text>
+            </View>
+          ))
+        )}
+      </View>
 
       <BottomSheet ref={sheetRef} index={sheetOpen ? 0 : -1} snapPoints={["75%"]} enablePanDownToClose onClose={() => setSheetOpen(false)}>
         <BottomSheetScrollView contentContainerStyle={{ padding: spacing.lg }}>
-          <Text style={typography.headingM}>{isVehicle ? "Add Vehicle" : "Add Room"}</Text>
+          <Text style={typography.headingM}>
+            {editingId ? (isVehicle ? "Edit Vehicle" : "Edit Room") : isVehicle ? "Add Vehicle" : "Add Room"}
+          </Text>
           {isStay ? (
             <>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.md }}>
@@ -213,7 +278,7 @@ export default function InventoryManagementScreen() {
               })}
             </View>
           ) : null}
-          <Button label="Save" onPress={saveInventory} style={{ marginTop: spacing.xl }} />
+          <Button label={editingId ? "Save changes" : "Save"} onPress={saveInventory} style={{ marginTop: spacing.xl }} />
         </BottomSheetScrollView>
       </BottomSheet>
     </View>
@@ -253,17 +318,12 @@ const styles = StyleSheet.create({
   vehicleImg: { height: 120, borderRadius: radii.md, marginBottom: spacing.sm },
   pill: { alignSelf: "flex-start", paddingHorizontal: spacing.sm, borderRadius: radii.pill, marginVertical: spacing.xs },
   calendar: { padding: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  calGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
-  calDay: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
+  scheduleRow: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
   },
-  calBooked: { backgroundColor: colors.accent, borderColor: colors.accent },
   chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, marginRight: spacing.sm },
   chipOn: { backgroundColor: colors.accentLight, borderColor: colors.accent },
   amenityWrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },

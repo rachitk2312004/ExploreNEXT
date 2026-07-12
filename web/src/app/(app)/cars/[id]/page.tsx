@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,8 @@ import {
   type CarFareQuote,
   type RentalType,
 } from "@/lib/api/cars";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import { formatInr } from "@/lib/trips/format";
 import { ArrowLeft, Car } from "lucide-react";
 
@@ -41,6 +43,7 @@ export default function CarDetailPage({ params }: { params: Promise<{ id: string
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["car", id],
@@ -90,13 +93,22 @@ export default function CarDetailPage({ params }: { params: Promise<{ id: string
     }
     setBooking(true);
     try {
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-car-${id}`);
+      }
       const res = await createCarBooking({
         ...farePayload(),
         pickupLocation: pickupLocation.trim() || undefined,
         dropoffLocation: dropoffLocation.trim() || undefined,
         guestName: guestName.trim() || undefined,
         guestPhone: guestPhone.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: "Car rental" });
+      }
+      attemptKeyRef.current = null;
       setBookedId(res.data?.id ?? null);
       toast.success("Reservation confirmed!");
     } catch (e) {

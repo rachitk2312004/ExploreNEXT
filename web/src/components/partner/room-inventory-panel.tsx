@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AMENITY_CHIPS, ROOM_TYPES } from "@/lib/constants/partner";
-import { AvailabilityCalendar } from "@/components/partner/availability-calendar";
+import { PartnerScheduleCalendar } from "@/components/partner/availability-calendar";
 import { cn } from "@/lib/utils";
 
 export function RoomInventoryPanel({
@@ -99,7 +99,7 @@ export function RoomInventoryPanel({
       {items.length === 0 && (
         <p className="mt-6 text-center text-text-secondary">No rooms yet. Add your first listing.</p>
       )}
-      <AvailabilityCalendar className="mt-8" />
+      <PartnerScheduleCalendar className="mt-8" />
       {panelOpen && (
         <div className="fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l border-border bg-surface p-6 shadow-[var(--shadow-elevated)]">
           <h3 className="font-display text-xl font-semibold text-primary">Add room</h3>

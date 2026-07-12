@@ -12,6 +12,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import { chatPlanner } from "../../src/lib/api/planner";
+import { getApiErrorMessage } from "../../src/lib/api/errors";
 import { ScreenHeader } from "../../src/components/ui";
 import { colors, radii, spacing, typography } from "../../src/theme";
 
@@ -37,6 +38,16 @@ export default function PlannerChatScreen() {
         { id: `a-${Date.now()}`, role: "assistant", text: res.data.reply },
       ]);
       setInput("");
+    },
+    onError: (err) => {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: getApiErrorMessage(err, "Could not refine the plan. Please try again."),
+        },
+      ]);
     },
   });
 

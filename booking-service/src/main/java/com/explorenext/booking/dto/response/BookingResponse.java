@@ -26,5 +26,6 @@ public class BookingResponse {
     private Instant checkedOutAt;
     private UUID guestUserId;
     private String guestName;
+    private String guestEmail;
     private List<BookingItemResponse> items;
 }

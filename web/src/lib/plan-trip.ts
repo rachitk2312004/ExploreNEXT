@@ -1,8 +1,6 @@
-import type { SubscriptionType } from "@/lib/types";
-
-/** Trip planner lives at /trips inside the logged-in app shell. */
+/** Trip creation lives at /trips (manual for Free, manual + AI for Premium). */
 export const PLAN_TRIP_PATH = "/trips";
 
-export function getPlanTripHref(subscriptionType?: SubscriptionType | string): string {
-  return subscriptionType === "PREMIUM" ? PLAN_TRIP_PATH : "/subscription";
+export function getPlanTripHref(_subscriptionType?: string): string {
+  return PLAN_TRIP_PATH;
 }

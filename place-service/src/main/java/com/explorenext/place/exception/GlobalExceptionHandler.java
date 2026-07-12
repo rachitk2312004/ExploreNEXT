@@ -14,8 +14,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PlaceException.class)
     public ResponseEntity<ApiResponse<Void>> handle(PlaceException ex) {
+        String code = ex.getErrorCode() != null ? ex.getErrorCode() : ex.getStatus().name();
         return ResponseEntity.status(ex.getStatus())
-                .body(ApiResponse.error(ex.getMessage(), Map.of("code", ex.getStatus().name())));
+                .body(ApiResponse.error(ex.getMessage(), Map.of("code", code)));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> accessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        return ResponseEntity.status(403)
+                .body(ApiResponse.error(PremiumAccess.MESSAGE, Map.of("code", PremiumAccess.CODE)));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -258,6 +258,10 @@ export interface TaxiBooking {
   cancelledAt?: string;
   cancellationReason?: string;
   createdAt?: string;
+  refundId?: string;
+  refundStatus?: string;
+  refundAmount?: number | string;
+  refundPolicyNote?: string;
 }
 
 export interface TaxiDashboard {
@@ -381,6 +385,7 @@ export interface TaxiBookingPayload {
   guestName?: string;
   guestPhone?: string;
   notes?: string;
+  idempotencyKey?: string;
 }
 
 export interface TaxiSearchParams {

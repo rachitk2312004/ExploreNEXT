@@ -1,16 +1,25 @@
 package com.explorenext.auth.service;
 
 import com.explorenext.auth.config.AppProperties;
+import com.explorenext.auth.exception.AuthException;
+import com.explorenext.auth.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.Arrays;
+
+/**
+ * Synchronous email delivery. In production/staging, misconfiguration or SMTP failures
+ * throw {@link AuthException} so callers do not report success when mail was not sent.
+ * Dev/test may log and continue when {@code app.email.fail-open=true} or profile is {@code dev}/{@code test}.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -26,7 +35,9 @@ public class EmailService {
     @Value("${spring.mail.properties.mail.smtp.from:}")
     private String mailFrom;
 
-    @Async
+    @Value("${app.email.fail-open:false}")
+    private boolean failOpenConfigured;
+
     public void sendVerificationOtp(String to, String otp) {
         int minutes = appProperties.getEmailVerificationOtpExpirationMinutes();
         send(to, "Your Explore Next verification code",
@@ -35,7 +46,6 @@ public class EmailService {
                         "\n\nIf you did not create an account, you can ignore this email.");
     }
 
-    @Async
     public void sendPasswordResetEmail(String to, String token) {
         String link = appProperties.getFrontendUrl() + "/reset-password?token=" + token;
         send(to, "Reset your Explore Next password",
@@ -43,9 +53,9 @@ public class EmailService {
                         "\n\nThis link expires in " + appProperties.getPasswordResetExpirationHours() + " hour(s).");
     }
 
-    private void send(String to, String subject, String body) {
+    void send(String to, String subject, String body) {
         if (!StringUtils.hasText(mailUsername) || !StringUtils.hasText(mailFrom)) {
-            logDevEmailFallback(to, subject, body);
+            handleDeliveryFailure(to, subject, body, "Email is not configured");
             return;
         }
         try {
@@ -57,16 +67,32 @@ public class EmailService {
             mailSender.send(message);
         } catch (Exception e) {
             log.warn("Failed to send email to {}: {}", to, e.getMessage());
-            logDevEmailFallback(to, subject, body);
+            handleDeliveryFailure(to, subject, body, "Email delivery failed");
         }
     }
 
-    private void logDevEmailFallback(String to, String subject, String body) {
-        if (!java.util.Arrays.asList(environment.getActiveProfiles()).contains("dev")) {
+    private void handleDeliveryFailure(String to, String subject, String body, String reason) {
+        if (allowFailOpen()) {
+            logDevEmailFallback(to, subject, body);
             return;
         }
+        throw new AuthException(
+                "Unable to send email. Please try again later.",
+                ErrorCode.INTERNAL_ERROR,
+                HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    private boolean allowFailOpen() {
+        if (failOpenConfigured) {
+            return true;
+        }
+        var profiles = Arrays.asList(environment.getActiveProfiles());
+        return profiles.contains("dev") || profiles.contains("test");
+    }
+
+    private void logDevEmailFallback(String to, String subject, String body) {
         log.info(
-                "DEV email fallback for {} (subject: {}). Gmail requires MAIL_FROM to match MAIL_USERNAME and a valid app password.\n{}",
+                "DEV/TEST email fallback for {} (subject: {}). Configure MAIL_USERNAME and MAIL_FROM for real delivery.\n{}",
                 to,
                 subject,
                 body);

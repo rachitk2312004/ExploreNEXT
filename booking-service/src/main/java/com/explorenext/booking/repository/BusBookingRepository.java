@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface BusBookingRepository extends JpaRepository<BusBooking, UUID> {
+    Optional<BusBooking> findByIdAndDeletedFalse(UUID id);
     Page<BusBooking> findByUserIdAndDeletedFalseOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
     Optional<BusBooking> findByIdAndUserIdAndDeletedFalse(UUID id, UUID userId);

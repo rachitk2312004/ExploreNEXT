@@ -52,4 +52,13 @@ public interface BusTripRepository extends JpaRepository<BusTrip, UUID> {
                                    @Param("excludeId") UUID excludeId);
 
     List<BusTrip> findByPartnerIdAndDeletedFalseOrderByDepartureAtDesc(UUID partnerId);
+
+    @Query("""
+            SELECT t FROM BusTrip t
+            WHERE t.deleted = false AND t.partnerId = :partnerId
+              AND t.departureAt < :windowEnd AND t.arrivalAt > :windowStart
+            """)
+    List<BusTrip> findPartnerOverlapping(@Param("partnerId") UUID partnerId,
+                                         @Param("windowStart") Instant windowStart,
+                                         @Param("windowEnd") Instant windowEnd);
 }

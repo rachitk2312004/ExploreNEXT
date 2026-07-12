@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,6 +16,8 @@ import {
   labelize,
   type BusFareQuote,
 } from "@/lib/api/buses";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import { formatInr } from "@/lib/trips/format";
 import { ArrowLeft, Bus, Clock, MapPin } from "lucide-react";
 
@@ -32,6 +34,7 @@ export default function BusTripDetailPage({ params }: { params: Promise<{ id: st
   const [droppingPoint, setDroppingPoint] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["bus-trip", id],
@@ -77,6 +80,9 @@ export default function BusTripDetailPage({ params }: { params: Promise<{ id: st
     }
     setBooking(true);
     try {
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-bus-${id}`);
+      }
       const res = await createBusBooking({
         tripId: id,
         seats: selected.map((s) => ({ seatNumber: s.seatNumber, seatClass: s.seatClass, passengerName: guestName.trim() || undefined })),
@@ -85,7 +91,13 @@ export default function BusTripDetailPage({ params }: { params: Promise<{ id: st
         couponCode: couponCode.trim() || undefined,
         guestName: guestName.trim() || undefined,
         guestPhone: guestPhone.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: "Bus tickets" });
+      }
+      attemptKeyRef.current = null;
       setBookedId(res.data?.id ?? null);
       toast.success("Booking confirmed!");
     } catch (e) {

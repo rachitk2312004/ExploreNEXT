@@ -1,32 +1,53 @@
 "use client";
 
-import { SeatMapMini } from "@/components/partner/seat-map-mini";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { listMyBuses } from "@/lib/api/buses";
+import { Button } from "@/components/ui/button";
 
-const DEMO_ROUTES = [
-  { id: "1", origin: "Delhi", dest: "Manali", seats: 40, departures: ["6:00 AM", "8:30 PM"], price: 850, booked: 32 },
-  { id: "2", origin: "Chandigarh", dest: "Manali", seats: 35, departures: ["7:15 AM"], price: 620, booked: 12 },
-];
-
+/** Partner bus routes overview — links into real operator route managers. */
 export function BusRoutesPanel() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["partner-buses"],
+    queryFn: () => listMyBuses(),
+  });
+  const operators = data?.data ?? [];
+
   return (
     <div className="space-y-4">
-      <h2 className="font-display text-lg font-semibold text-primary">Routes</h2>
-      {DEMO_ROUTES.map((r) => (
-        <article key={r.id} className="card-tactile p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="font-semibold text-primary">
-                {r.origin} → {r.dest}
-              </p>
-              <p className="text-sm text-text-secondary">
-                {r.seats} seats · {r.departures.join(", ")}
-              </p>
-              <p className="mt-1 font-mono-data text-primary">₹{r.price}</p>
-            </div>
-            <SeatMapMini total={r.seats} booked={r.booked} />
-          </div>
-        </article>
-      ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-semibold text-primary">Bus routes</h2>
+        <Link href="/partner/buses">
+          <Button variant="outline" size="sm">
+            Manage fleet & routes
+          </Button>
+        </Link>
+      </div>
+      {isLoading ? (
+        <p className="text-sm text-text-secondary">Loading operators…</p>
+      ) : isError ? (
+        <p className="text-sm text-text-secondary">Unable to load bus operators.</p>
+      ) : operators.length === 0 ? (
+        <p className="text-sm text-text-secondary">
+          No bus operators yet. Create an operator under Partner → Buses to add routes.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {operators.map((op) => (
+            <li key={op.id} className="card-tactile flex flex-wrap items-center justify-between gap-3 p-4">
+              <div>
+                <p className="font-semibold text-primary">{op.name}</p>
+                <p className="text-sm text-text-secondary">
+                  {op.routeCount ?? 0} routes · {op.status}
+                </p>
+              </div>
+              <Link href={`/partner/buses/${op.id}`}>
+                <Button size="sm">Open routes</Button>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

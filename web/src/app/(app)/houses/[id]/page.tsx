@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import { formatInr } from "@/lib/trips/format";
 import { useAuthStore } from "@/store/auth-store";
 import { ImageGallery } from "@/components/hotel/image-gallery";
 import { createHouseBooking, getHouseDetail, quoteHouse, houseTypeLabel, type House } from "@/lib/api/houses";
+import { newBookingIdempotencyKey } from "@/lib/booking-idempotency";
+import { completeProviderCheckout, type PaymentCheckoutDetails } from "@/lib/checkout";
 import type { PriceBreakdown } from "@/lib/api/hotels";
 import { Bath, BedDouble, Home, MapPin, Star, Users } from "lucide-react";
 
@@ -61,6 +63,7 @@ function BookingPanel({ house }: { house: House }) {
   const [quote, setQuote] = useState<PriceBreakdown | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [booking, setBooking] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
 
   const getQuote = async () => {
     if (checkOut <= checkIn) {
@@ -99,14 +102,25 @@ function BookingPanel({ house }: { house: House }) {
     }
     setBooking(true);
     try {
-      await createHouseBooking({
+      if (!attemptKeyRef.current) {
+        attemptKeyRef.current = newBookingIdempotencyKey(`web-house-${house.id}`);
+      }
+      const res = await createHouseBooking({
         houseId: house.id,
         checkIn,
         checkOut,
         guests,
         couponCode: coupon.trim() || undefined,
+        idempotencyKey: attemptKeyRef.current,
       });
-      toast.success(house.instantBook ? "Booking confirmed!" : "Booking requested! Check your bookings for status.");
+      const checkout = (res.data as { checkout?: PaymentCheckoutDetails } | undefined)?.checkout;
+      if (checkout) {
+        await completeProviderCheckout(checkout, { description: house.name });
+        toast.success("Payment successful — booking confirmed!");
+      } else {
+        toast.success("Booking created! Check your bookings for status.");
+      }
+      attemptKeyRef.current = null;
       setQuote(null);
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Could not complete booking"));

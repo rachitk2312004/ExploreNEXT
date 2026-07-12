@@ -7,7 +7,7 @@ const milestones = [
   { year: "2021", title: "The Idea", desc: "Two travel-obsessed engineers got tired of generic itineraries and half-baked booking apps. They decided to build something better." },
   { year: "2022", title: "First Version", desc: "ExploreNEXT launched in private beta with 200 hand-picked destinations and 50 verified partner hosts." },
   { year: "2023", title: "Community First", desc: "We opened the travel feed — real stories from real explorers. Within 6 months, 40,000 members had joined." },
-  { year: "2024", title: "AI Trip Planner", desc: "Launched our AI-powered itinerary engine. Over 500,000 trips planned in the first year." },
+  { year: "2024", title: "Smart Trip Planner", desc: "Launched our Premium trip planner with AI-assisted intent parsing. Over 500,000 trips planned in the first year." },
   { year: "2025", title: "Going Global", desc: "Expanded to 190+ countries with 5,000+ verified partner hosts. 2.4M journeys booked and counting." },
 ];
 

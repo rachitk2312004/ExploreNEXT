@@ -13,8 +13,15 @@ import com.explorenext.booking.enums.HotelBookingStatus;
 import com.explorenext.booking.enums.NotificationType;
 import com.explorenext.booking.enums.PropertyStatus;
 import com.explorenext.booking.exception.BookingException;
+import com.explorenext.booking.finance.checkout.BookingCheckoutService;
+import com.explorenext.booking.finance.dto.response.PaymentCheckoutDetails;
+import com.explorenext.booking.idempotency.BookingIdempotencyService;
+import com.explorenext.booking.platform.dto.CancellationResult;
+import com.explorenext.booking.platform.enums.PlatformEntityType;
+import com.explorenext.booking.platform.service.CancellationRefundService;
 import com.explorenext.booking.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -45,9 +52,23 @@ public class HostelBookingService {
     private final NotificationService notificationService;
     private final HostelMapper mapper;
     private final AppProperties props;
+    private final BookingCheckoutService bookingCheckoutService;
+    private final BookingIdempotencyService bookingIdempotencyService;
+    private final ObjectProvider<CancellationRefundService> cancellationRefundService;
 
     @Transactional
     public HostelBookingResponse create(UUID userId, HostelBookingRequest req) {
+        String idempotencyKey = bookingIdempotencyService.requireKey(req.getIdempotencyKey());
+        String fingerprint = BookingIdempotencyService.fingerprint(
+                req.getBookingType(), req.getDormId(), req.getPrivateRoomId(),
+                req.getCheckIn(), req.getCheckOut(), req.getBeds(), req.getRooms(),
+                req.getGuests(), req.getGuestGender(), req.getCouponCode());
+        var replayId = bookingIdempotencyService.findReplayBookingId(
+                userId, BookingIdempotencyService.OP_HOSTEL_CREATE, idempotencyKey, fingerprint);
+        if (replayId.isPresent()) {
+            return responseWithCheckout(replayId.get(), userId);
+        }
+
         if (req.getCheckIn().isBefore(LocalDate.now())) {
             throw new BookingException("Check-in cannot be in the past", HttpStatus.BAD_REQUEST);
         }
@@ -55,11 +76,12 @@ public class HostelBookingService {
             throw new BookingException("Check-out must be after check-in", HttpStatus.BAD_REQUEST);
         }
         return req.getBookingType() == HostelBookingType.BED
-                ? bookBeds(userId, req)
-                : bookPrivateRoom(userId, req);
+                ? bookBeds(userId, req, idempotencyKey, fingerprint)
+                : bookPrivateRoom(userId, req, idempotencyKey, fingerprint);
     }
 
-    private HostelBookingResponse bookBeds(UUID userId, HostelBookingRequest req) {
+    private HostelBookingResponse bookBeds(UUID userId, HostelBookingRequest req,
+                                           String idempotencyKey, String fingerprint) {
         if (req.getDormId() == null) {
             throw new BookingException("dormId is required for a bed booking", HttpStatus.BAD_REQUEST);
         }
@@ -75,9 +97,7 @@ public class HostelBookingService {
         List<HostelBed> beds = availabilityService.selectAvailableBeds(dorm, req.getCheckIn(), req.getCheckOut(), req.getBeds());
         PriceBreakdownResponse price = pricingService.quoteBed(dorm, req.getCheckIn(), req.getCheckOut(),
                 req.getBeds(), req.getCouponCode());
-        boolean autoConfirm = autoConfirm(hostel.getPartner().getId());
-
-        HostelBooking booking = baseBooking(userId, hostel, req, price, autoConfirm);
+        HostelBooking booking = baseBooking(userId, hostel, req, price);
         booking.setBookingType(HostelBookingType.BED);
         booking.setDormId(dorm.getId());
         booking.setBedsCount(req.getBeds());
@@ -88,16 +108,31 @@ public class HostelBookingService {
 
         availabilityService.holdBeds(booking.getId(), beds, req.getCheckIn(), req.getCheckOut());
 
+        UUID winnerId = bookingIdempotencyService.recordOrReplay(
+                userId, BookingIdempotencyService.OP_HOSTEL_CREATE, idempotencyKey,
+                fingerprint, PlatformEntityType.HOSTEL, booking.getId());
+        if (!winnerId.equals(booking.getId())) {
+            availabilityService.releaseBeds(booking.getId());
+            booking.setDeleted(true);
+            booking.setDeletedAt(Instant.now());
+            bookingRepository.save(booking);
+            return responseWithCheckout(winnerId, userId);
+        }
+
+        PaymentCheckoutDetails checkout = attachCheckout(booking, userId);
+        booking = bookingRepository.findByIdAndDeletedFalse(booking.getId()).orElse(booking);
+
         notificationService.notify(hostel.getPartner().getUserId(), NotificationType.NEW_BOOKING,
                 "New hostel booking",
                 req.getBeds() + " bed(s) in " + dorm.getName() + " at " + hostel.getName()
                         + " (" + req.getCheckIn() + " → " + req.getCheckOut() + ")", booking.getId());
         maybeLowBeds(dorm, req.getCheckIn(), req.getCheckOut(), hostel);
 
-        return mapper.toBooking(booking, hostel.getName(), dorm.getName(), null);
+        return mapper.toBooking(booking, hostel.getName(), dorm.getName(), null).toBuilder().checkout(checkout).build();
     }
 
-    private HostelBookingResponse bookPrivateRoom(UUID userId, HostelBookingRequest req) {
+    private HostelBookingResponse bookPrivateRoom(UUID userId, HostelBookingRequest req,
+                                                  String idempotencyKey, String fingerprint) {
         if (req.getPrivateRoomId() == null) {
             throw new BookingException("privateRoomId is required for a private-room booking", HttpStatus.BAD_REQUEST);
         }
@@ -119,21 +154,42 @@ public class HostelBookingService {
         availabilityService.ensurePrivateRoomAvailable(room, req.getCheckIn(), req.getCheckOut(), req.getRooms());
         PriceBreakdownResponse price = pricingService.quotePrivateRoom(room, req.getCheckIn(), req.getCheckOut(),
                 req.getRooms(), req.getGuests(), req.getCouponCode());
-        boolean autoConfirm = autoConfirm(hostel.getPartner().getId());
-
-        HostelBooking booking = baseBooking(userId, hostel, req, price, autoConfirm);
+        HostelBooking booking = baseBooking(userId, hostel, req, price);
         booking.setBookingType(HostelBookingType.PRIVATE_ROOM);
         booking.setPrivateRoomId(room.getId());
         booking.setRoomsCount(req.getRooms());
         booking.setBedsCount(0);
         booking = bookingRepository.save(booking);
 
+        UUID winnerId = bookingIdempotencyService.recordOrReplay(
+                userId, BookingIdempotencyService.OP_HOSTEL_CREATE, idempotencyKey,
+                fingerprint, PlatformEntityType.HOSTEL, booking.getId());
+        if (!winnerId.equals(booking.getId())) {
+            booking.setDeleted(true);
+            booking.setDeletedAt(Instant.now());
+            bookingRepository.save(booking);
+            return responseWithCheckout(winnerId, userId);
+        }
+
+        PaymentCheckoutDetails checkout = attachCheckout(booking, userId);
+        booking = bookingRepository.findByIdAndDeletedFalse(booking.getId()).orElse(booking);
+
         notificationService.notify(hostel.getPartner().getUserId(), NotificationType.NEW_BOOKING,
                 "New hostel booking",
                 req.getRooms() + " × " + room.getName() + " at " + hostel.getName()
                         + " (" + req.getCheckIn() + " → " + req.getCheckOut() + ")", booking.getId());
 
-        return mapper.toBooking(booking, hostel.getName(), null, room.getName());
+        return mapper.toBooking(booking, hostel.getName(), null, room.getName()).toBuilder().checkout(checkout).build();
+    }
+
+    private HostelBookingResponse responseWithCheckout(UUID bookingId, UUID userId) {
+        HostelBooking booking = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!booking.getUserId().equals(userId)) {
+            throw new BookingException("Not your booking", HttpStatus.FORBIDDEN);
+        }
+        PaymentCheckoutDetails checkout = attachCheckout(booking, userId);
+        return toResponse(booking).toBuilder().checkout(checkout).build();
     }
 
     @Transactional
@@ -142,6 +198,7 @@ public class HostelBookingService {
         if (b.getStatus() != HotelBookingStatus.PENDING) {
             throw new BookingException("Only pending bookings can be confirmed", HttpStatus.BAD_REQUEST);
         }
+        bookingCheckoutService.requireCapturedPayment(PlatformEntityType.HOSTEL, bookingId);
         b.setStatus(HotelBookingStatus.CONFIRMED);
         b.setConfirmedAt(Instant.now());
         b.setHoldExpiresAt(null);
@@ -153,23 +210,30 @@ public class HostelBookingService {
 
     @Transactional
     public HostelBookingResponse cancelByGuest(UUID userId, UUID bookingId, String reason) {
-        HostelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+        HostelBooking existing = bookingRepository.findByIdAndDeletedFalse(bookingId)
                 .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
-        if (!b.getUserId().equals(userId)) {
+        if (!existing.getUserId().equals(userId)) {
             throw new BookingException("Not your booking", HttpStatus.FORBIDDEN);
         }
-        applyCancellation(b, reason);
-        notifyPartner(b, NotificationType.BOOKING_CANCELLED, "Booking cancelled", "A guest cancelled their hostel booking.");
-        return toResponse(b);
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsGuest(PlatformEntityType.HOSTEL, bookingId, userId, reason);
+        HostelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (!result.isAlreadyCancelled()) {
+            notifyPartner(b, NotificationType.BOOKING_CANCELLED, "Booking cancelled",
+                    "A guest cancelled their hostel booking.");
+        }
+        return withRefund(toResponse(b), result);
     }
 
     @Transactional
     public HostelBookingResponse cancelByPartner(Partner partner, UUID bookingId, String reason) {
-        HostelBooking b = requirePartnerBooking(partner, bookingId);
-        applyCancellation(b, reason);
-        notificationService.notify(b.getUserId(), NotificationType.BOOKING_CANCELLED,
-                "Booking cancelled", "Your booking was cancelled by the host" + (reason == null ? "." : ": " + reason), b.getId());
-        return toResponse(b);
+        requirePartnerBooking(partner, bookingId);
+        CancellationResult result = cancellationRefundService.getObject()
+                .cancelAsPartner(PlatformEntityType.HOSTEL, bookingId, partner.getUserId(), reason);
+        HostelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        return withRefund(toResponse(b), result);
     }
 
     @Transactional
@@ -265,12 +329,15 @@ public class HostelBookingService {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private HostelBooking baseBooking(UUID userId, Hostel hostel, HostelBookingRequest req,
-                                      PriceBreakdownResponse price, boolean autoConfirm) {
+                                      PriceBreakdownResponse price) {
+        int holdMinutes = props.getPayment().getCheckoutTimeoutMinutes() != null
+                ? props.getPayment().getCheckoutTimeoutMinutes()
+                : props.getHotel().getHoldMinutes();
         return HostelBooking.builder()
                 .userId(userId)
                 .hostelId(hostel.getId())
                 .partnerId(hostel.getPartner().getId())
-                .status(autoConfirm ? HotelBookingStatus.CONFIRMED : HotelBookingStatus.PENDING)
+                .status(HotelBookingStatus.PENDING)
                 .checkIn(req.getCheckIn())
                 .checkOut(req.getCheckOut())
                 .nights(price.getNights())
@@ -288,9 +355,13 @@ public class HostelBookingService {
                 .taxAmount(price.getTaxAmount())
                 .securityDeposit(price.getSecurityDeposit())
                 .totalAmount(price.getTotal())
-                .confirmedAt(autoConfirm ? Instant.now() : null)
-                .holdExpiresAt(autoConfirm ? null : Instant.now().plusSeconds(props.getHotel().getHoldMinutes() * 60L))
+                .confirmedAt(null)
+                .holdExpiresAt(Instant.now().plusSeconds(holdMinutes * 60L))
                 .build();
+    }
+
+    private PaymentCheckoutDetails attachCheckout(HostelBooking booking, UUID userId) {
+        return bookingCheckoutService.startCheckout(PlatformEntityType.HOSTEL, booking.getId(), userId);
     }
 
     private void requireOpenHostel(Hostel hostel) {
@@ -316,7 +387,13 @@ public class HostelBookingService {
                 .map(PartnerSettings::isAutoConfirmBookings).orElse(true);
     }
 
-    private void applyCancellation(HostelBooking b, String reason) {
+    @Transactional
+    public boolean cancelInventoryOnly(UUID bookingId, String reason) {
+        HostelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == HotelBookingStatus.CANCELLED || b.getStatus() == HotelBookingStatus.REFUNDED) {
+            return false;
+        }
         if (b.getStatus().isTerminated()) {
             throw new BookingException("Booking is already closed", HttpStatus.BAD_REQUEST);
         }
@@ -330,6 +407,18 @@ public class HostelBookingService {
         if (b.getBookingType() == HostelBookingType.BED) {
             availabilityService.releaseBeds(b.getId());
         }
+        bookingRepository.save(b);
+        return true;
+    }
+
+    @Transactional
+    public void markRefunded(UUID bookingId) {
+        HostelBooking b = bookingRepository.findByIdAndDeletedFalse(bookingId)
+                .orElseThrow(() -> new BookingException("Booking not found", HttpStatus.NOT_FOUND));
+        if (b.getStatus() == HotelBookingStatus.REFUNDED) {
+            return;
+        }
+        b.setStatus(HotelBookingStatus.REFUNDED);
         bookingRepository.save(b);
     }
 
@@ -364,5 +453,17 @@ public class HostelBookingService {
         String roomName = b.getPrivateRoomId() == null ? null
                 : privateRoomRepository.findById(b.getPrivateRoomId()).map(HostelPrivateRoom::getName).orElse(null);
         return mapper.toBooking(b, hostelName, dormName, roomName);
+    }
+
+    private HostelBookingResponse withRefund(HostelBookingResponse response, CancellationResult result) {
+        if (result == null) {
+            return response;
+        }
+        return response.toBuilder()
+                .refundId(result.getRefundId())
+                .refundStatus(result.getRefundStatus() != null ? result.getRefundStatus().name() : null)
+                .refundAmount(result.getRefundAmount())
+                .refundPolicyNote(result.getPolicyNote())
+                .build();
     }
 }

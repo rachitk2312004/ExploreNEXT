@@ -20,12 +20,17 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
+    private final AccessSessionChecker accessSessionChecker;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                     @NonNull FilterChain chain) throws ServletException, IOException {
         String token = resolve(request);
         if (StringUtils.hasText(token) && jwtTokenProvider.validate(token)) {
+            if (!accessSessionChecker.isSessionActive(jwtTokenProvider.getSessionId(token))) {
+                chain.doFilter(request, response);
+                return;
+            }
             var roles = jwtTokenProvider.getRoles(token);
             var authorities = roles.stream().map(r -> new SimpleGrantedAuthority("ROLE_" + r)).collect(Collectors.toList());
             var principal = new SecurityUtils.AuthUser(jwtTokenProvider.getUserId(token), roles);

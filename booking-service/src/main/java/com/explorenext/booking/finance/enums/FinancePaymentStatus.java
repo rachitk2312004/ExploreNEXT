@@ -6,6 +6,7 @@ public enum FinancePaymentStatus {
     AUTHORIZED,
     CAPTURED,
     FAILED,
+    CANCELLED,
     REFUNDED,
     PARTIALLY_REFUNDED
 }

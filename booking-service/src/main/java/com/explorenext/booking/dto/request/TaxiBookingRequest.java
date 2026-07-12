@@ -54,4 +54,8 @@ public class TaxiBookingRequest {
     private String guestPhone;
     @Size(max = 2000)
     private String notes;
+
+    /** Client idempotency key to prevent duplicate bookings from retries. */
+    @Size(max = 100)
+    private String idempotencyKey;
 }

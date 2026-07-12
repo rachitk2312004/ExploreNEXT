@@ -12,6 +12,9 @@ app:
   jwt:
     # Must match auth-service JWT_SECRET (see auth-service/.env)
     secret: ${JWT_SECRET}
+  payment:
+    # Local dev uses MOCK unless RAZORPAY keys are provided via PAYMENT_PROVIDER=RAZORPAY
+    provider: ${PAYMENT_PROVIDER:MOCK}
 
 logging:
   level:

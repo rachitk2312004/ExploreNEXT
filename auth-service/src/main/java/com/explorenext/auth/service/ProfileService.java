@@ -61,23 +61,33 @@ public class ProfileService {
             }
         }
 
-        profile.setDateOfBirth(request.getDateOfBirth());
-        profile.setGender(request.getGender());
-        profile.setNationality(request.getNationality());
-        profile.setInterests(request.getInterests());
-        profile.setIdentityType(request.getIdentityType());
+        if (request.getDateOfBirth() != null) {
+            profile.setDateOfBirth(request.getDateOfBirth());
+        }
+        if (request.getGender() != null) {
+            profile.setGender(request.getGender());
+        }
+        if (request.getNationality() != null && !request.getNationality().isBlank()) {
+            profile.setNationality(request.getNationality());
+        }
+        if (request.getInterests() != null) {
+            profile.setInterests(request.getInterests());
+        }
+        if (request.getIdentityType() != null) {
+            profile.setIdentityType(request.getIdentityType());
 
-        if (request.getIdentityType() == IdentityType.INDIAN) {
-            if (!ValidationUtils.isValidAadhaar(request.getAadhaarNumber())) {
-                throw new AuthException("Invalid Aadhaar number format", ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST);
+            if (request.getIdentityType() == IdentityType.INDIAN) {
+                if (request.getAadhaarNumber() != null && !request.getAadhaarNumber().isBlank()) {
+                    if (!ValidationUtils.isValidAadhaar(request.getAadhaarNumber())) {
+                        throw new AuthException("Invalid Aadhaar number format", ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST);
+                    }
+                    profile.setAadhaarNumber(request.getAadhaarNumber());
+                }
+            } else if (request.getIdentityType() == IdentityType.FOREIGN) {
+                if (request.getPassportNumber() != null && !request.getPassportNumber().isBlank()) {
+                    profile.setPassportNumber(request.getPassportNumber());
+                }
             }
-            profile.setAadhaarNumber(request.getAadhaarNumber());
-        } else if (request.getIdentityType() == IdentityType.FOREIGN) {
-            if (request.getPassportNumber() == null || request.getPassportNumber().isBlank()) {
-                throw new AuthException("Passport number is required for foreign users",
-                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST);
-            }
-            profile.setPassportNumber(request.getPassportNumber());
         }
 
         user.setProfileCompleted(true);

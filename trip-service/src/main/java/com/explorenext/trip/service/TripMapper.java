@@ -85,6 +85,7 @@ public class TripMapper {
                 .budget(budget)
                 .itinerary(itinerary)
                 .weather(toWeatherList(trip.getId()))
+                .shareToken(trip.getShareToken())
                 .build();
     }
 
@@ -205,6 +206,9 @@ public class TripMapper {
                 .distanceKm(e.getDistanceKm())
                 .phone(e.getPhone())
                 .address(e.getAddress())
+                .source(e.getSource())
+                .providerPlaceId(e.getProviderPlaceId())
+                .phoneVerified(e.getPhone() != null && !e.getPhone().isBlank())
                 .build();
     }
 
